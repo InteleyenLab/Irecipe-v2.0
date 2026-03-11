@@ -32,13 +32,13 @@ export function LoadingState({
       )}
     >
       <Loader2 className={cn('animate-spin text-[#FF6B6B]', sizeClasses[size])} />
-      {message && <p className="text-gray-500 text-sm">{message}</p>}
+      {message && <p className="text-sm text-muted-foreground">{message}</p>}
     </div>
   );
 
   if (fullScreen) {
     return (
-      <div className="fixed inset-0 bg-white/80 backdrop-blur-sm flex items-center justify-center z-50">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
         {content}
       </div>
     );
@@ -60,7 +60,7 @@ export function Skeleton({ className }: SkeletonProps) {
   return (
     <div
       className={cn(
-        'animate-pulse bg-gray-200 rounded',
+        'animate-pulse rounded bg-muted',
         className
       )}
     />

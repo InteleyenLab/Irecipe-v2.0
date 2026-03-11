@@ -25,7 +25,8 @@ import {
   Sun,
   Download,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useToast } from '@/hooks/useToast';
+import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 
 export function Header() {
   const { 
@@ -34,9 +35,11 @@ export function Header() {
     setBusquedaGlobal, 
     notificaciones,
     exportData,
+    configuracion,
+    updateConfiguracion,
   } = useAppStore();
-  
-  const [tema, setTema] = useState<'claro' | 'oscuro'>('claro');
+  const { error } = useToast();
+  const temaResuelto = useResolvedTheme(configuracion?.tema);
 
   const notificacionesNoLeidas = notificaciones.filter(n => !n.leida);
 
@@ -51,15 +54,18 @@ export function Header() {
     URL.revokeObjectURL(url);
   };
 
-  const toggleTema = () => {
-    setTema(prev => prev === 'claro' ? 'oscuro' : 'claro');
-    // Aquí se implementaría el cambio real de tema
+  const toggleTema = async () => {
+    try {
+      await updateConfiguracion({ tema: temaResuelto === 'oscuro' ? 'claro' : 'oscuro' });
+    } catch {
+      error('Error', 'No se pudo cambiar el tema');
+    }
   };
 
   return (
     <header
       className={cn(
-        'fixed top-0 right-0 z-30 h-16 bg-white border-b border-gray-200 transition-all duration-300',
+        'fixed top-0 right-0 z-30 h-16 border-b border-border bg-background/95 backdrop-blur transition-all duration-300',
         sidebarOpen ? 'left-64' : 'left-16'
       )}
     >
@@ -87,7 +93,7 @@ export function Header() {
             onClick={toggleTema}
             className="relative"
           >
-            {tema === 'claro' ? (
+            {temaResuelto === 'claro' ? (
               <Moon className="w-5 h-5" />
             ) : (
               <Sun className="w-5 h-5" />
@@ -112,16 +118,16 @@ export function Header() {
               <DropdownMenuLabel>Notificaciones</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {notificaciones.length === 0 ? (
-                <div className="px-4 py-3 text-sm text-gray-500">
-                  No hay notificaciones
-                </div>
-              ) : (
+                  <div className="px-4 py-3 text-sm text-muted-foreground">
+                    No hay notificaciones
+                  </div>
+                ) : (
                 notificaciones.slice(0, 5).map((notif) => (
                   <DropdownMenuItem 
                     key={notif.id}
                     className={cn(
                       'flex flex-col items-start gap-1 cursor-pointer',
-                      !notif.leida && 'bg-gray-50'
+                      !notif.leida && 'bg-muted/60'
                     )}
                   >
                     <div className="flex items-center gap-2 w-full">
@@ -134,7 +140,7 @@ export function Header() {
                       )} />
                       <span className="font-medium flex-1">{notif.titulo}</span>
                     </div>
-                    <span className="text-xs text-gray-500 pl-4">{notif.mensaje}</span>
+                    <span className="pl-4 text-xs text-muted-foreground">{notif.mensaje}</span>
                   </DropdownMenuItem>
                 ))
               )}

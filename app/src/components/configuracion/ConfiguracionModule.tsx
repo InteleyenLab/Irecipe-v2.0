@@ -2,33 +2,27 @@
 // iRecipe PRO - Módulo de Configuración (Mejorado)
 // ============================================
 
-import { useState, useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useAppStore } from '@/store/appStore';
 import { useToast } from '@/hooks/useToast';
-import { formatCurrency } from '@/lib/utils';
+import { formatDate } from '@/lib/utils';
+import { useResolvedTheme } from '@/hooks/useResolvedTheme';
+import type { Configuracion } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
-import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  Settings,
   Calculator,
   Store,
   Download,
@@ -37,6 +31,10 @@ import {
   AlertTriangle,
   Check,
   FileJson,
+  Monitor,
+  Moon,
+  Palette,
+  Sun,
   Trash2,
 } from 'lucide-react';
 
@@ -46,6 +44,7 @@ export function ConfiguracionModule() {
     updateConfiguracion, 
     exportData, 
     importData,
+    resetData,
     insumos,
     recetas,
     clientes,
@@ -55,16 +54,17 @@ export function ConfiguracionModule() {
   const { success, error } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   
-  const [formData, setFormData] = useState<Record<string, any>>(configuracion || {});
+  const [formData, setFormData] = useState<Partial<Configuracion>>(() => configuracion || {});
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
-  const [importDataPreview, setImportDataPreview] = useState<any>(null);
+  const [importDataPreview, setImportDataPreview] = useState<Record<string, unknown[]> | null>(null);
+  const temaResuelto = useResolvedTheme(formData.tema ?? configuracion?.tema);
 
   const handleSave = async () => {
     try {
       await updateConfiguracion(formData);
       success('Configuración guardada', 'Los cambios han sido guardados correctamente');
-    } catch (err) {
+    } catch {
       error('Error', 'No se pudo guardar la configuración');
     }
   };
@@ -82,7 +82,7 @@ export function ConfiguracionModule() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       success('Backup creado', 'Los datos han sido exportados correctamente');
-    } catch (err) {
+    } catch {
       error('Error', 'No se pudo exportar los datos');
     }
   };
@@ -94,10 +94,16 @@ export function ConfiguracionModule() {
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
-        const data = JSON.parse(event.target?.result as string);
-        setImportDataPreview(data);
+        const parsed = JSON.parse(event.target?.result as string) as unknown;
+
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          error('Error', 'El archivo seleccionado no es válido');
+          return;
+        }
+
+        setImportDataPreview(parsed as Record<string, unknown[]>);
         setImportDialogOpen(true);
-      } catch (err) {
+      } catch {
         error('Error', 'El archivo seleccionado no es válido');
       }
     };
@@ -106,31 +112,32 @@ export function ConfiguracionModule() {
 
   const handleImport = async () => {
     if (!importDataPreview) return;
-
+  
     try {
-      await importData(importDataPreview);
-      setImportDialogOpen(false);
-      setImportDataPreview(null);
-      success('Datos importados', 'Los datos han sido importados correctamente');
-      window.location.reload();
-    } catch (err) {
+      const result = await importData(importDataPreview);
+      if (result.success) {
+        setImportDialogOpen(false);
+        setImportDataPreview(null);
+        setFormData(useAppStore.getState().configuracion || {});
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
+        success('Datos importados', 'Los datos han sido importados correctamente');
+      } else {
+        error('Error de validación', result.error || 'El archivo no es válido');
+      }
+    } catch {
       error('Error', 'No se pudieron importar los datos');
     }
   };
 
   const handleReset = async () => {
     try {
-      // Clear all data from IndexedDB
-      const databases = await window.indexedDB.databases();
-      for (const db of databases) {
-        if (db.name) {
-          window.indexedDB.deleteDatabase(db.name);
-        }
-      }
-      localStorage.clear();
+      await resetData();
+      setFormData(useAppStore.getState().configuracion || {});
+      setResetDialogOpen(false);
       success('Datos eliminados', 'Todos los datos han sido eliminados');
-      window.location.reload();
-    } catch (err) {
+    } catch {
       error('Error', 'No se pudieron eliminar los datos');
     }
   };
@@ -148,8 +155,8 @@ export function ConfiguracionModule() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Configuración</h1>
-          <p className="text-gray-500 mt-1">Personaliza tu aplicación y gestiona tus datos</p>
+          <h1 className="text-3xl font-bold text-foreground">Configuración</h1>
+          <p className="mt-1 text-muted-foreground">Personaliza tu aplicación y gestiona tus datos</p>
         </div>
       </div>
 
@@ -163,7 +170,7 @@ export function ConfiguracionModule() {
                   <stat.icon className="w-5 h-5 text-[#FF6B6B]" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-500">{stat.label}</p>
+                  <p className="text-sm text-muted-foreground">{stat.label}</p>
                   <p className="text-xl font-bold">{stat.value}</p>
                 </div>
               </div>
@@ -265,7 +272,7 @@ export function ConfiguracionModule() {
                 value={formData.margenGananciaDefault || 30} 
                 onChange={(e) => setFormData({ ...formData, margenGananciaDefault: parseFloat(e.target.value) })}
               />
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-muted-foreground">
                 Margen aplicado por defecto al calcular precios sugeridos
               </p>
             </div>
@@ -321,6 +328,65 @@ export function ConfiguracionModule() {
           </CardContent>
         </Card>
 
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Palette className="h-5 w-5 text-violet-500" />
+              Apariencia
+            </CardTitle>
+            <CardDescription>
+              Define como se ve la aplicacion en tu dispositivo.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="tema">Tema</Label>
+              <Select
+                value={formData.tema || 'claro'}
+                onValueChange={(value: Configuracion['tema']) => setFormData({ ...formData, tema: value })}
+              >
+                <SelectTrigger id="tema">
+                  <SelectValue placeholder="Seleccionar tema" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="claro">Claro</SelectItem>
+                  <SelectItem value="oscuro">Oscuro</SelectItem>
+                  <SelectItem value="sistema">Sistema</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-xl border border-border bg-background p-3 text-center">
+                <Sun className="mx-auto mb-2 h-4 w-4 text-amber-500" />
+                <p className="text-sm font-medium">Claro</p>
+              </div>
+              <div className="rounded-xl border border-border bg-slate-950 p-3 text-center text-white">
+                <Moon className="mx-auto mb-2 h-4 w-4 text-cyan-300" />
+                <p className="text-sm font-medium">Oscuro</p>
+              </div>
+              <div className="rounded-xl border border-dashed border-border bg-muted/40 p-3 text-center">
+                <Monitor className="mx-auto mb-2 h-4 w-4 text-muted-foreground" />
+                <p className="text-sm font-medium">Sistema</p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border bg-muted/40 p-4">
+              <p className="text-sm font-medium text-foreground">
+                Vista activa: {temaResuelto === 'oscuro' ? 'Oscuro' : 'Claro'}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Si eliges "Sistema", iRecipe PRO seguira la preferencia del equipo automaticamente.
+              </p>
+            </div>
+
+            <Button className="w-full bg-violet-500 hover:bg-violet-600" onClick={handleSave}>
+              <Check className="mr-2 h-4 w-4" />
+              Guardar apariencia
+            </Button>
+          </CardContent>
+        </Card>
+
         {/* Backup y Restauración */}
         <Card>
           <CardHeader>
@@ -333,8 +399,8 @@ export function ConfiguracionModule() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="p-4 bg-blue-50 rounded-lg">
-              <p className="text-sm text-blue-700">
+            <div className="rounded-lg border border-blue-500/20 bg-blue-500/10 p-4">
+              <p className="text-sm text-blue-700 dark:text-blue-200">
                 <strong>Información:</strong> El backup incluye todos tus insumos, recetas, 
                 clientes, pedidos, proveedores y configuración.
               </p>
@@ -349,7 +415,7 @@ export function ConfiguracionModule() {
                 <Download className="w-5 h-5" />
                 <div className="text-left">
                   <p className="font-medium">Exportar Backup</p>
-                  <p className="text-xs text-gray-500">Descargar JSON</p>
+                  <p className="text-xs text-muted-foreground">Descargar JSON</p>
                 </div>
               </Button>
               
@@ -361,7 +427,7 @@ export function ConfiguracionModule() {
                 <Upload className="w-5 h-5" />
                 <div className="text-left">
                   <p className="font-medium">Importar Backup</p>
-                  <p className="text-xs text-gray-500">Cargar JSON</p>
+                  <p className="text-xs text-muted-foreground">Cargar JSON</p>
                 </div>
               </Button>
             </div>
@@ -373,6 +439,13 @@ export function ConfiguracionModule() {
               onChange={handleFileSelect}
               className="hidden"
             />
+
+            {configuracion?.ultimoRespaldo && (
+              <div className="flex items-center justify-center gap-2 pt-2 text-sm text-muted-foreground">
+                <Check className="w-4 h-4 text-green-500" />
+                <span>Último respaldo: {formatDate(configuracion.ultimoRespaldo)}</span>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -388,8 +461,8 @@ export function ConfiguracionModule() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="p-4 bg-red-50 rounded-lg">
-              <p className="text-sm text-red-700">
+            <div className="rounded-lg border border-red-500/20 bg-red-500/10 p-4">
+              <p className="text-sm text-red-700 dark:text-red-200">
                 <strong>Advertencia:</strong> Eliminar todos los datos es una acción 
                 permanente y no se puede deshacer.
               </p>
@@ -415,12 +488,15 @@ export function ConfiguracionModule() {
               <AlertTriangle className="w-5 h-5" />
               ¿Eliminar todos los datos?
             </DialogTitle>
+            <DialogDescription>
+              Confirma si deseas eliminar de forma permanente todos los datos almacenados en iRecipe PRO.
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <p className="text-gray-600">
+            <p className="text-muted-foreground">
               Esta acción eliminará <strong>todos</strong> tus datos permanentemente:
             </p>
-            <ul className="list-disc list-inside text-sm text-gray-500 space-y-1">
+            <ul className="list-inside list-disc space-y-1 text-sm text-muted-foreground">
               <li>{insumos.length} insumos</li>
               <li>{recetas.length} recetas</li>
               <li>{clientes.length} clientes</li>
@@ -452,10 +528,13 @@ export function ConfiguracionModule() {
               <FileJson className="w-5 h-5 text-blue-500" />
               Confirmar Importación
             </DialogTitle>
+            <DialogDescription>
+              Revisa el contenido detectado en el archivo antes de reemplazar los datos actuales del sistema.
+            </DialogDescription>
           </DialogHeader>
           {importDataPreview && (
             <div className="space-y-4">
-              <p className="text-gray-600">
+              <p className="text-muted-foreground">
                 Se importarán los siguientes datos:
               </p>
               <div className="space-y-2">

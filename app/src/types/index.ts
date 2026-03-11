@@ -29,14 +29,20 @@ export type EstadoPedido = 'cotizacion' | 'confirmado' | 'en_produccion' | 'list
 // Entidades Principales
 // ============================================
 
+export type ViewMode = 'list' | 'grid-md' | 'grid-lg';
+
 export interface Insumo {
   id: string;
   nombre: string;
   categoria: CategoriaInsumo;
   unidad: UnidadMedida;
-  precio: number;
-  contenidoNeto: number;
+  precio: number; // costo_bruto_total - Lo que pagó por la pieza entera
+  contenidoNeto: number; // peso_bruto - Peso total comprado
   unidadContenido: UnidadMedida;
+  rendimiento: number; // Porcentaje (0-100) - (peso_neto / peso_bruto) * 100
+  pesoNeto?: number; // Peso aprovechable tras limpieza (opcional, si diferente a contenidoNeto)
+  factorRendimiento?: number; // peso_bruto / peso_neto (calculado automáticamente)
+  costoKgNeto?: number; // Costo del kilogramo neto (calculado automáticamente)
   stock: number;
   stockMinimo: number;
   stockMaximo?: number;
@@ -244,6 +250,7 @@ export interface Configuracion {
   notificaciones: boolean;
   backupAutomatico: boolean;
   frecuenciaBackup: 'diario' | 'semanal' | 'mensual';
+  ultimoRespaldo?: string;
 }
 
 export interface Etiqueta {
@@ -342,7 +349,7 @@ export interface ComparacionProveedor {
 export interface OpcionesExportacion {
   formato: 'pdf' | 'xlsx' | 'csv' | 'json';
   incluirEncabezados?: boolean;
-  filtros?: Record<string, any>;
+  filtros?: Record<string, unknown>;
   fechaDesde?: string;
   fechaHasta?: string;
 }

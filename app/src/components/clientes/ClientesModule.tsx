@@ -1,4 +1,3 @@
-// @ts-nocheck
 // ============================================
 // iRecipe PRO - Módulo de Clientes
 // ============================================
@@ -8,6 +7,7 @@ import { useAppStore } from '@/store/appStore';
 import { formatCurrency, formatDate, generateId } from '@/lib/utils';
 import type { Cliente, Alergeno } from '@/types';
 import { Card, CardContent } from '@/components/ui/card';
+import { ClientesContent } from './ClientesContent';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,29 +19,13 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Plus,
   Search,
-  Edit,
-  Trash2,
   Users,
   Star,
   Phone,
@@ -49,9 +33,9 @@ import {
   MapPin,
   AlertCircle,
   TrendingUp,
-  User,
   Heart,
 } from 'lucide-react';
+import { ViewSwitcher } from '@/components/common/ViewSwitcher';
 
 const alergenosList: { value: Alergeno; label: string }[] = [
   { value: 'gluten', label: 'Gluten' },
@@ -67,7 +51,15 @@ const alergenosList: { value: Alergeno; label: string }[] = [
 ];
 
 export function ClientesModule() {
-  const { clientes, addCliente, updateCliente, deleteCliente, pedidos } = useAppStore();
+  const { 
+    clientes, 
+    addCliente, 
+    updateCliente, 
+    deleteCliente, 
+    vistasModulos,
+    setModuloViewMode
+  } = useAppStore();
+  const viewMode = vistasModulos.clientes || 'list';
   const [busqueda, setBusqueda] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [clienteSeleccionado, setClienteSeleccionado] = useState<Cliente | null>(null);
@@ -176,10 +168,6 @@ export function ClientesModule() {
     });
   };
 
-  const getPedidosCliente = (clienteId: string) => {
-    return pedidos.filter(p => p.clienteId === clienteId);
-  };
-
   const getIniciales = (cliente: Cliente) => {
     return `${cliente.nombre.charAt(0)}${cliente.apellido?.charAt(0) || ''}`.toUpperCase();
   };
@@ -189,16 +177,22 @@ export function ClientesModule() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Clientes</h1>
-          <p className="text-gray-500 mt-1">Gestiona tu base de clientes y sus preferencias</p>
+          <h1 className="text-3xl font-bold text-foreground">Clientes</h1>
+          <p className="mt-1 text-muted-foreground">Gestiona tu base de clientes y sus preferencias</p>
         </div>
-        <Button 
-          onClick={() => { setClienteEditando(null); resetForm(); setDialogOpen(true); }}
-          className="bg-[#FF6B6B] hover:bg-[#FF6B6B]/90 gap-2"
-        >
-          <Plus className="w-4 h-4" />
-          Nuevo Cliente
-        </Button>
+        <div className="flex gap-2">
+          <ViewSwitcher 
+            currentView={viewMode} 
+            onViewChange={(mode) => setModuloViewMode('clientes', mode)} 
+          />
+          <Button 
+            onClick={() => { setClienteEditando(null); resetForm(); setDialogOpen(true); }}
+            className="bg-[#FF6B6B] hover:bg-[#FF6B6B]/90 gap-2"
+          >
+            <Plus className="w-4 h-4" />
+            Nuevo Cliente
+          </Button>
+        </div>
       </div>
 
       {/* Stats */}
@@ -206,11 +200,11 @@ export function ClientesModule() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-100 rounded-lg">
+                <div className="rounded-lg bg-blue-100 p-2 dark:bg-blue-500/15">
                 <Users className="w-5 h-5 text-blue-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-500">Total Clientes</p>
+                  <p className="text-sm text-muted-foreground">Total Clientes</p>
                 <p className="text-xl font-bold">{clientes.length}</p>
               </div>
             </div>
@@ -219,11 +213,11 @@ export function ClientesModule() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-yellow-100 rounded-lg">
+                <div className="rounded-lg bg-yellow-100 p-2 dark:bg-yellow-500/15">
                 <Star className="w-5 h-5 text-yellow-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-500">Clientes VIP</p>
+                  <p className="text-sm text-muted-foreground">Clientes VIP</p>
                 <p className="text-xl font-bold">{clientes.filter(c => c.esVip).length}</p>
               </div>
             </div>
@@ -232,11 +226,11 @@ export function ClientesModule() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-green-100 rounded-lg">
+                <div className="rounded-lg bg-green-100 p-2 dark:bg-green-500/15">
                 <TrendingUp className="w-5 h-5 text-green-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-500">Ingresos Totales</p>
+                  <p className="text-sm text-muted-foreground">Ingresos Totales</p>
                 <p className="text-xl font-bold">
                   {formatCurrency(clientes.reduce((sum, c) => sum + c.totalGastado, 0))}
                 </p>
@@ -247,11 +241,11 @@ export function ClientesModule() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-purple-100 rounded-lg">
+                <div className="rounded-lg bg-purple-100 p-2 dark:bg-purple-500/15">
                 <Heart className="w-5 h-5 text-purple-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-500">Ticket Promedio</p>
+                  <p className="text-sm text-muted-foreground">Ticket Promedio</p>
                 <p className="text-xl font-bold">
                   {formatCurrency(
                     clientes.length > 0
@@ -267,7 +261,7 @@ export function ClientesModule() {
 
       {/* Search */}
       <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           placeholder="Buscar clientes por nombre, teléfono o email..."
           value={busqueda}
@@ -288,7 +282,8 @@ export function ClientesModule() {
         </TabsList>
 
         <TabsContent value="todos" className="mt-4">
-          <ClientesTable 
+          <ClientesContent
+            viewMode={viewMode}
             clientes={clientesFiltrados} 
             onEdit={handleEdit}
             onDelete={handleDelete}
@@ -298,7 +293,8 @@ export function ClientesModule() {
         </TabsContent>
 
         <TabsContent value="vip" className="mt-4">
-          <ClientesTable 
+          <ClientesContent
+            viewMode={viewMode}
             clientes={clientesVip} 
             onEdit={handleEdit}
             onDelete={handleDelete}
@@ -308,7 +304,8 @@ export function ClientesModule() {
         </TabsContent>
 
         <TabsContent value="regulares" className="mt-4">
-          <ClientesTable 
+          <ClientesContent
+            viewMode={viewMode}
             clientes={clientesRegulares} 
             onEdit={handleEdit}
             onDelete={handleDelete}
@@ -325,6 +322,9 @@ export function ClientesModule() {
             <DialogTitle>
               {clienteEditando ? 'Editar Cliente' : 'Nuevo Cliente'}
             </DialogTitle>
+            <DialogDescription>
+              Registra o actualiza la informacion del cliente, sus alergias y preferencias de compra.
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid grid-cols-2 gap-4">
@@ -500,6 +500,9 @@ export function ClientesModule() {
                         <Star className="w-5 h-5 text-yellow-500 fill-yellow-500" />
                       )}
                     </DialogTitle>
+                    <DialogDescription>
+                      Revisa el historial general y los datos de contacto del cliente seleccionado.
+                    </DialogDescription>
                     <p className="text-sm text-gray-500">
                       Cliente desde {formatDate(clienteSeleccionado.fechaRegistro)}
                     </p>
@@ -575,120 +578,5 @@ export function ClientesModule() {
         </DialogContent>
       </Dialog>
     </div>
-  );
-}
-
-// Componente de tabla de clientes
-interface ClientesTableProps {
-  clientes: Cliente[];
-  onEdit: (cliente: Cliente) => void;
-  onDelete: (id: string) => void;
-  onSelect: (cliente: Cliente) => void;
-  getIniciales: (cliente: Cliente) => string;
-}
-
-function ClientesTable({ clientes, onEdit, onDelete, onSelect, getIniciales }: ClientesTableProps) {
-  if (clientes.length === 0) {
-    return (
-      <div className="text-center py-12 text-gray-500">
-        <User className="w-16 h-16 mx-auto mb-4 opacity-50" />
-        <p>No hay clientes para mostrar</p>
-      </div>
-    );
-  }
-
-  return (
-    <Card>
-      <ScrollArea className="h-[500px]">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Cliente</TableHead>
-              <TableHead>Contacto</TableHead>
-              <TableHead>Pedidos</TableHead>
-              <TableHead>Total Gastado</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead className="w-16"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {clientes.map((cliente) => (
-              <TableRow 
-                key={cliente.id}
-                className="cursor-pointer hover:bg-gray-50"
-                onClick={() => onSelect(cliente)}
-              >
-                <TableCell>
-                  <div className="flex items-center gap-3">
-                    <Avatar className="w-10 h-10">
-                      <AvatarFallback className="bg-gradient-to-br from-[#FF6B6B] to-[#4ECDC4] text-white text-sm">
-                        {getIniciales(cliente)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div>
-                      <p className="font-medium">
-                        {cliente.nombre} {cliente.apellido}
-                      </p>
-                      {cliente.alergias.length > 0 && (
-                        <p className="text-xs text-red-500">
-                          Alergias: {cliente.alergias.length}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <div className="text-sm">
-                    <p>{cliente.telefono}</p>
-                    {cliente.email && (
-                      <p className="text-gray-500 text-xs">{cliente.email}</p>
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell>{cliente.totalPedidos}</TableCell>
-                <TableCell className="font-medium">
-                  {formatCurrency(cliente.totalGastado)}
-                </TableCell>
-                <TableCell>
-                  {cliente.esVip ? (
-                    <Badge className="bg-yellow-100 text-yellow-800 border-yellow-200">
-                      <Star className="w-3 h-3 mr-1 fill-yellow-500" />
-                      VIP
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline">Regular</Badge>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                      <Button variant="ghost" size="icon">
-                        <span className="sr-only">Abrir menú</span>
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-                        </svg>
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEdit(cliente); }}>
-                        <Edit className="w-4 h-4 mr-2" />
-                        Editar
-                      </DropdownMenuItem>
-                      <DropdownMenuItem 
-                        onClick={(e) => { e.stopPropagation(); onDelete(cliente.id); }}
-                        className="text-red-600"
-                      >
-                        <Trash2 className="w-4 h-4 mr-2" />
-                        Eliminar
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </ScrollArea>
-    </Card>
   );
 }

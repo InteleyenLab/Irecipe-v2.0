@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { useAppStore } from '@/store/appStore';
 import { useToast } from '@/hooks/useToast';
-import { formatCurrency, formatNumber, formatTime, generateId, calcularCostoReceta, calcularPrecioSugerido, escalarReceta, obtenerAlergenosReceta } from '@/lib/utils';
+import { formatCurrency, formatNumber, formatTime, generateId, calcularCostoReceta, calcularCostoIngrediente, calcularPrecioSugerido, escalarReceta, obtenerAlergenosReceta, cn } from '@/lib/utils';
 import type { Receta, CategoriaReceta, NivelDificultad, IngredienteReceta, UnidadMedida, Alergeno } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -14,13 +14,12 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
+  DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
 import {
@@ -63,10 +62,10 @@ import {
   Package,
   Star,
   Eye,
-  X,
-  Check,
 } from 'lucide-react';
-import { exportarRecetaPDF, exportarRecetasExcel } from '@/lib/exporters';
+import { exportarRecetasExcel } from '@/lib/exporters';
+import { ViewSwitcher } from '@/components/common/ViewSwitcher';
+import { DataTable, type Column } from '@/components/common/DataTable';
 
 const categoriasReceta: { value: CategoriaReceta; label: string }[] = [
   { value: 'pastel', label: 'Pastel' },
@@ -95,7 +94,17 @@ const nivelesDificultad: { value: NivelDificultad; label: string; color: string 
 ];
 
 export function RecetasModule() {
-  const { recetas, insumos, addReceta, updateReceta, deleteReceta, configuracion } = useAppStore();
+  const { 
+    recetas, 
+    insumos, 
+    addReceta, 
+    updateReceta, 
+    deleteReceta, 
+    configuracion,
+    vistasModulos,
+    setModuloViewMode
+  } = useAppStore();
+  const viewMode = vistasModulos.recetas || 'grid-md';
   const { success, error } = useToast();
   const [busqueda, setBusqueda] = useState('');
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todas');
@@ -139,6 +148,68 @@ export function RecetasModule() {
     return coincideBusqueda && coincideCategoria;
   });
 
+  const columns: Column<Receta>[] = [
+    {
+      key: 'nombre',
+      header: 'Nombre',
+      sortable: true,
+      render: (receta) => (
+        <div className="flex items-center gap-2">
+          {receta.esFavorita && <Star className="w-3 h-3 text-yellow-500 fill-yellow-500" />}
+          <span className="font-medium">{receta.nombre}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'categoria',
+      header: 'Categoría',
+      sortable: true,
+      render: (receta) => (
+        <Badge variant="secondary">
+          {categoriasReceta.find(c => c.value === receta.categoria)?.label || receta.categoria}
+        </Badge>
+      ),
+    },
+    {
+      key: 'tiempoTotal',
+      header: 'Tiempo',
+      sortable: true,
+      render: (receta) => (
+        <div className="flex items-center gap-1 text-gray-500">
+          <Clock className="w-4 h-4" />
+          {formatTime(receta.tiempoTotal)}
+        </div>
+      ),
+    },
+    {
+      key: 'costoTotal',
+      header: 'Costo',
+      sortable: true,
+      render: (receta) => formatCurrency(receta.costoTotal),
+    },
+    {
+      key: 'precioSugerido',
+      header: 'Precio Sug.',
+      sortable: true,
+      render: (receta) => (
+        <span className="text-green-600 font-medium">
+          {formatCurrency(receta.precioSugerido)}
+        </span>
+      ),
+    },
+  ];
+
+  const rowActionsTable = (receta: Receta) => (
+    <div className="flex gap-1">
+      <Button variant="ghost" size="icon" onClick={() => verDetalle(receta)}>
+        <Eye className="w-4 h-4" />
+      </Button>
+      <Button variant="ghost" size="icon" onClick={() => handleEdit(receta)}>
+        <Edit className="w-4 h-4" />
+      </Button>
+    </div>
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -181,7 +252,7 @@ export function RecetasModule() {
       setDialogOpen(false);
       setRecetaEditando(null);
       resetForm();
-    } catch (err) {
+    } catch {
       error('Error', 'No se pudo guardar la receta');
     }
   };
@@ -233,7 +304,17 @@ export function RecetasModule() {
       unidad: nuevoIngrediente.unidad as UnidadMedida,
       cantidadOriginal: nuevoIngrediente.cantidad || 0,
       unidadOriginal: nuevoIngrediente.unidad as UnidadMedida,
-      costo: 0,
+      costo: calcularCostoIngrediente({
+        id: '',
+        insumoId: insumo.id,
+        insumo,
+        cantidad: nuevoIngrediente.cantidad || 0,
+        unidad: nuevoIngrediente.unidad as UnidadMedida,
+        cantidadOriginal: nuevoIngrediente.cantidad || 0,
+        unidadOriginal: nuevoIngrediente.unidad as UnidadMedida,
+        costo: 0,
+        opcional: nuevoIngrediente.opcional || false,
+      }),
       opcional: nuevoIngrediente.opcional || false,
     };
     
@@ -281,7 +362,7 @@ export function RecetasModule() {
         success('Receta eliminada', `${recetaAEliminar.nombre} ha sido eliminada`);
         setDeleteDialogOpen(false);
         setRecetaAEliminar(null);
-      } catch (err) {
+      } catch {
         error('Error', 'No se pudo eliminar la receta');
       }
     }
@@ -294,7 +375,7 @@ export function RecetasModule() {
         receta.esFavorita ? 'Eliminado de favoritos' : 'Agregado a favoritos',
         `${receta.nombre} ${receta.esFavorita ? 'ya no es favorita' : 'ahora es favorita'}`
       );
-    } catch (err) {
+    } catch {
       error('Error', 'No se pudo actualizar');
     }
   };
@@ -307,20 +388,11 @@ export function RecetasModule() {
     success('Receta escalada', `Ahora la receta es para ${nuevasPorciones} porciones`);
   };
 
-  const handleExport = async (receta: Receta) => {
-    try {
-      await exportarRecetaPDF(receta, configuracion || undefined);
-      success('Exportación exitosa', 'PDF descargado correctamente');
-    } catch (err) {
-      error('Error', 'No se pudo exportar el PDF');
-    }
-  };
-
   const handleExportExcel = async () => {
     try {
       await exportarRecetasExcel(recetas);
       success('Exportación exitosa', 'Excel descargado correctamente');
-    } catch (err) {
+    } catch {
       error('Error', 'No se pudo exportar el Excel');
     }
   };
@@ -335,10 +407,14 @@ export function RecetasModule() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Recetas</h1>
-          <p className="text-gray-500 mt-1">Gestiona tus recetas y calcula costos</p>
+          <h1 className="text-3xl font-bold text-foreground">Recetas</h1>
+          <p className="mt-1 text-muted-foreground">Gestiona tus recetas y calcula costos</p>
         </div>
         <div className="flex gap-2">
+          <ViewSwitcher 
+            currentView={viewMode} 
+            onViewChange={(mode) => setModuloViewMode('recetas', mode)} 
+          />
           <Button 
             variant="outline" 
             className="gap-2"
@@ -447,115 +523,120 @@ export function RecetasModule() {
         </Select>
       </div>
 
-      {/* Recetas Grid */}
+      {/* Recetas Grid / List */}
       {recetasFiltradas.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {recetasFiltradas.map((receta) => (
-            <Card key={receta.id} className="hover:shadow-lg transition-shadow">
-              <CardHeader className="pb-3">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <CardTitle className="text-lg">{receta.nombre}</CardTitle>
-                    <CardDescription className="flex items-center gap-2 mt-1 flex-wrap">
-                      <Badge variant="secondary">{categoriasReceta.find(c => c.value === receta.categoria)?.label}</Badge>
+        viewMode === 'list' ? (
+          <DataTable
+            data={recetasFiltradas}
+            columns={columns}
+            keyExtractor={(item) => item.id}
+            searchPlaceholder="Buscar recetas..."
+            searchFields={['nombre', 'categoria']}
+            actions={rowActionsTable}
+            onRowClick={(receta) => verDetalle(receta)}
+            maxHeight="calc(100vh - 400px)"
+          />
+        ) : (
+          <div className={cn(
+            "grid gap-4 overflow-y-auto pr-2 pb-4",
+            viewMode === 'grid-md' ? "grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+          )} style={{ maxHeight: 'calc(100vh - 400px)' }}>
+            {recetasFiltradas.map((receta) => (
+              <Card key={receta.id} className="hover:shadow-lg transition-all group hover:border-[#FF6B6B]">
+                <CardHeader className="pb-3 px-4 pt-4">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <CardTitle className={cn("truncate", viewMode === 'grid-lg' ? "text-xl" : "text-base")}>
+                          {receta.nombre}
+                        </CardTitle>
+                        {receta.esFavorita && <Star className="w-4 h-4 text-yellow-500 fill-yellow-500 flex-shrink-0" />}
+                      </div>
+                      <CardDescription className="flex items-center gap-2 mt-1 flex-wrap">
+                        <Badge variant="secondary" className="text-[10px]">
+                          {categoriasReceta.find(c => c.value === receta.categoria)?.label}
+                        </Badge>
+                        <span className="flex items-center gap-1 text-[11px]">
+                          <Clock className="w-3 h-3" />
+                          {formatTime(receta.tiempoTotal)}
+                        </span>
+                      </CardDescription>
+                    </div>
+                    {viewMode === 'grid-md' && (
+                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => toggleFavorito(receta)}>
+                          <Heart className={cn('w-4 h-4', receta.esFavorita ? 'text-pink-500 fill-pink-500' : 'text-gray-400')} />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-3 px-4 pb-4">
+                  {viewMode === 'grid-lg' && (
+                    <div className="flex items-center gap-4 text-sm mb-2">
                       <span className="flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        {formatTime(receta.tiempoTotal)}
+                        <Users className="w-4 h-4 text-gray-400" />
+                        {receta.porciones} porciones
                       </span>
-                    </CardDescription>
+                      <span className="flex items-center gap-1">
+                        <Package className="w-4 h-4 text-gray-400" />
+                        {receta.ingredientes.length} ing.
+                      </span>
+                    </div>
+                  )}
+                  
+                  <div className={cn("grid gap-2 text-sm", viewMode === 'grid-lg' ? "grid-cols-2" : "grid-cols-1")}>
+                    <div className="p-2 bg-gray-50 rounded flex justify-between items-center lg:block">
+                      <span className="text-[10px] text-gray-500 uppercase block">Costo total</span>
+                      <p className="font-semibold">{formatCurrency(receta.costoTotal)}</p>
+                    </div>
+                    <div className="p-2 bg-green-50 rounded flex justify-between items-center lg:block">
+                      <span className="text-[10px] text-gray-500 uppercase block">Precio sugerido</span>
+                      <p className="font-semibold text-green-600">{formatCurrency(receta.precioSugerido)}</p>
+                    </div>
                   </div>
-                  <div className="flex gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      onClick={() => toggleFavorito(receta)}
-                    >
-                      <Heart className={cn(
-                        'w-5 h-5',
-                        receta.esFavorita ? 'text-pink-500 fill-pink-500' : 'text-gray-400'
-                      )} />
-                    </Button>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex items-center gap-4 text-sm">
-                  <span className="flex items-center gap-1">
-                    <Users className="w-4 h-4 text-gray-400" />
-                    {receta.porciones} porciones
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Package className="w-4 h-4 text-gray-400" />
-                    {receta.ingredientes.length} ingredientes
-                  </span>
-                </div>
-                
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                  <div className="p-2 bg-gray-50 rounded">
-                    <p className="text-gray-500">Costo total</p>
-                    <p className="font-semibold">{formatCurrency(receta.costoTotal)}</p>
-                  </div>
-                  <div className="p-2 bg-green-50 rounded">
-                    <p className="text-gray-500">Precio sugerido</p>
-                    <p className="font-semibold text-green-600">{formatCurrency(receta.precioSugerido)}</p>
-                  </div>
-                </div>
 
-                {receta.alergenos.length > 0 && (
-                  <div className="flex items-center gap-1 text-amber-600 text-xs">
-                    <AlertCircle className="w-4 h-4" />
-                    Contiene: {receta.alergenos.join(', ')}
-                  </div>
-                )}
-              </CardContent>
-              <CardFooter className="flex justify-between pt-0">
-                <div className="flex gap-1">
-                  <Button 
-                    variant="ghost" 
-                    size="sm"
-                    onClick={() => { setRecetaSeleccionada(receta); setEscaladoDialogOpen(true); }}
-                  >
-                    <Scale className="w-4 h-4 mr-1" />
-                    Escalar
-                  </Button>
-                  <Button 
-                    variant="ghost" 
-                    size="sm"
-                    onClick={() => handleExport(receta)}
-                  >
-                    <Download className="w-4 h-4 mr-1" />
-                    PDF
-                  </Button>
-                </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon">
-                      <MoreVertical className="w-4 h-4" />
+                  {viewMode === 'grid-lg' && receta.alergenos.length > 0 && (
+                    <div className="flex items-center gap-1 text-amber-600 text-[10px] bg-amber-50 p-1.5 rounded">
+                      <AlertCircle className="w-3 h-3" />
+                      Contiene: {receta.alergenos.slice(0, 3).join(', ')}{receta.alergenos.length > 3 ? '...' : ''}
+                    </div>
+                  )}
+                </CardContent>
+                <CardFooter className="flex justify-between p-3 bg-gray-50/50 border-t items-center mt-auto">
+                  <div className="flex gap-0.5">
+                    <Button variant="ghost" size="sm" className="h-8 px-2 text-[11px]" onClick={() => verDetalle(receta)}>
+                      <Eye className="w-3.5 h-3.5 mr-1" />
+                      Ver
                     </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => verDetalle(receta)}>
-                      <Eye className="w-4 h-4 mr-2" />
-                      Ver detalle
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleEdit(receta)}>
-                      <Edit className="w-4 h-4 mr-2" />
-                      Editar
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => confirmDelete(receta)}
-                      className="text-red-600"
-                    >
-                      <Trash2 className="w-4 h-4 mr-2" />
-                      Eliminar
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </CardFooter>
-            </Card>
-          ))}
-        </div>
+                    <Button variant="ghost" size="sm" className="h-8 px-2 text-[11px]" onClick={() => { setRecetaSeleccionada(receta); setEscaladoDialogOpen(true); }}>
+                      <Scale className="w-3.5 h-3.5 mr-1" />
+                      Escalar
+                    </Button>
+                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-8 w-8">
+                        <MoreVertical className="w-4 h-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => handleEdit(receta)}>
+                        <Edit className="w-4 h-4 mr-2" /> Editar
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => toggleFavorito(receta)}>
+                        <Heart className="w-4 h-4 mr-2" /> {receta.esFavorita ? 'Quitar favorito' : 'Favorito'}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => confirmDelete(receta)} className="text-red-600">
+                        <Trash2 className="w-4 h-4 mr-2" /> Eliminar
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </CardFooter>
+              </Card>
+            ))}
+          </div>
+        )
       ) : (
         <Card>
           <EmptyState
@@ -578,6 +659,9 @@ export function RecetasModule() {
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{recetaEditando ? 'Editar Receta' : 'Crear Nueva Receta'}</DialogTitle>
+            <DialogDescription>
+              Completa la informacion principal, ingredientes e instrucciones de la receta antes de guardarla.
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Información básica */}
@@ -842,6 +926,9 @@ export function RecetasModule() {
               <ChefHat className="w-6 h-6 text-[#FF6B6B]" />
               {recetaSeleccionada?.nombre}
             </DialogTitle>
+            <DialogDescription>
+              Consulta el detalle completo de la receta seleccionada, incluidos costos, ingredientes e instrucciones.
+            </DialogDescription>
           </DialogHeader>
           {recetaSeleccionada && (
             <div className="space-y-6">
@@ -944,6 +1031,9 @@ export function RecetasModule() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Escalar Receta</DialogTitle>
+            <DialogDescription>
+              Ajusta la cantidad de porciones para recalcular automaticamente la receta seleccionada.
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-gray-500">
@@ -981,6 +1071,9 @@ export function RecetasModule() {
               <AlertCircle className="w-5 h-5" />
               ¿Eliminar receta?
             </DialogTitle>
+            <DialogDescription>
+              Confirma si deseas eliminar esta receta y retirar su informacion del catalogo.
+            </DialogDescription>
           </DialogHeader>
           <p className="text-gray-600">
             ¿Estás seguro de que deseas eliminar <strong>{recetaAEliminar?.nombre}</strong>? 
@@ -999,9 +1092,4 @@ export function RecetasModule() {
       </Dialog>
     </div>
   );
-}
-
-// Helper function for className
-function cn(...classes: (string | boolean | undefined)[]) {
-  return classes.filter(Boolean).join(' ');
 }

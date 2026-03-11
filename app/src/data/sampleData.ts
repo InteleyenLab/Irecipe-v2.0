@@ -6,12 +6,13 @@ import type {
   Insumo, Receta, Cliente, Proveedor, Configuracion,
   CategoriaInsumo, UnidadMedida, CategoriaReceta, NivelDificultad 
 } from '@/types';
+import { createDefaultConfiguracion } from '@/lib/appDefaults';
 
 // ============================================
 // Configuración por Defecto
 // ============================================
 
-export const configuracionDefault: Configuracion = {
+export const configuracionDefault: Configuracion = createDefaultConfiguracion({
   id: 'config-1',
   nombreNegocio: 'Dulces Creaciones',
   direccion: 'Cartagena, Colombia',
@@ -31,7 +32,7 @@ export const configuracionDefault: Configuracion = {
   notificaciones: true,
   backupAutomatico: true,
   frecuenciaBackup: 'semanal',
-};
+});
 
 // ============================================
 // Insumos de Ejemplo
@@ -63,6 +64,7 @@ export const insumosEjemplo: Insumo[] = [
       grasas: 1,
       fibra: 2.7,
     },
+    rendimiento: 100,
     alergenos: ['gluten'],
   },
   {
@@ -90,6 +92,7 @@ export const insumosEjemplo: Insumo[] = [
       grasas: 0,
       azucares: 100,
     },
+    rendimiento: 100,
     alergenos: [],
   },
   {
@@ -117,6 +120,7 @@ export const insumosEjemplo: Insumo[] = [
       grasas: 81,
       grasasSaturadas: 51,
     },
+    rendimiento: 95,
     alergenos: ['lactosa'],
   },
   {
@@ -143,6 +147,7 @@ export const insumosEjemplo: Insumo[] = [
       carbohidratos: 0.7,
       grasas: 9.5,
     },
+    rendimiento: 90,
     alergenos: ['huevo'],
   },
   {
@@ -169,6 +174,7 @@ export const insumosEjemplo: Insumo[] = [
       carbohidratos: 4.8,
       grasas: 3.3,
     },
+    rendimiento: 100,
     alergenos: ['lactosa'],
   },
   {
@@ -196,6 +202,7 @@ export const insumosEjemplo: Insumo[] = [
       grasas: 43,
       azucares: 24,
     },
+    rendimiento: 100,
     alergenos: [],
   },
   {
@@ -214,6 +221,7 @@ export const insumosEjemplo: Insumo[] = [
     historialPrecios: [
       { fecha: '2025-01-15T10:00:00Z', precio: 25000 },
     ],
+    rendimiento: 100,
     alergenos: [],
   },
   {
@@ -232,6 +240,7 @@ export const insumosEjemplo: Insumo[] = [
     historialPrecios: [
       { fecha: '2025-01-15T10:00:00Z', precio: 3500 },
     ],
+    rendimiento: 100,
     alergenos: ['gluten'],
   },
   {
@@ -258,6 +267,7 @@ export const insumosEjemplo: Insumo[] = [
       carbohidratos: 2.8,
       grasas: 35,
     },
+    rendimiento: 100,
     alergenos: ['lactosa'],
   },
   {
@@ -285,6 +295,7 @@ export const insumosEjemplo: Insumo[] = [
       fibra: 2,
       azucares: 4.9,
     },
+    rendimiento: 85,
     alergenos: [],
   },
 ];

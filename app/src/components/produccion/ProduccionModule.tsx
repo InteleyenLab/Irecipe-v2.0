@@ -1,13 +1,12 @@
-// @ts-nocheck
 // ============================================
 // iRecipe PRO - Módulo de Producción
 // ============================================
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useAppStore } from '@/store/appStore';
 import { formatDate, generateId } from '@/lib/utils';
-import type { EventoProduccion } from '@/types';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import type { EventoProduccion, Receta, ViewMode } from '@/types';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,8 +17,23 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
+import {
+  Plus,
+  Calendar as CalendarIcon,
+  Clock,
+  ChefHat,
+  CheckCircle,
+  AlertCircle,
+  Play,
+  Edit,
+  Trash2,
+  List,
+} from 'lucide-react';
+import { ViewSwitcher } from '@/components/common/ViewSwitcher';
+import { cn } from '@/lib/utils';
 import {
   Select,
   SelectContent,
@@ -36,24 +50,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import Calendar from 'react-calendar';
 import 'react-calendar/dist/Calendar.css';
-import {
-  Plus,
-  Calendar as CalendarIcon,
-  Clock,
-  ChefHat,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  Play,
-  MoreVertical,
-  Edit,
-  Trash2,
-  List,
-  Grid,
-} from 'lucide-react';
 
 export function ProduccionModule() {
   const { 
@@ -61,8 +59,12 @@ export function ProduccionModule() {
     eventosProduccion, 
     addEventoProduccion, 
     updateEventoProduccion, 
-    deleteEventoProduccion 
+    deleteEventoProduccion,
+    vistasModulos,
+    setModuloViewMode
   } = useAppStore();
+  
+  const viewMode = vistasModulos.produccion || 'list';
   
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -216,8 +218,8 @@ export function ProduccionModule() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Planificador de Producción</h1>
-          <p className="text-gray-500 mt-1">Organiza y programa tu producción diaria</p>
+          <h1 className="text-3xl font-bold text-foreground">Planificador de Producción</h1>
+          <p className="mt-1 text-muted-foreground">Organiza y programa tu producción diaria</p>
         </div>
         <div className="flex gap-2">
           <Button
@@ -236,8 +238,14 @@ export function ProduccionModule() {
             className="gap-2"
           >
             <List className="w-4 h-4" />
-            Lista
+            Vistas
           </Button>
+          {vista === 'lista' && (
+            <ViewSwitcher 
+              currentView={viewMode} 
+              onViewChange={(mode) => setModuloViewMode('produccion', mode)} 
+            />
+          )}
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <Button 
               onClick={() => { setEventoEditando(null); resetForm(); setDialogOpen(true); }}
@@ -255,11 +263,11 @@ export function ProduccionModule() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-yellow-100 rounded-lg">
+              <div className="rounded-lg bg-yellow-100 p-2 dark:bg-yellow-500/15">
                 <Clock className="w-5 h-5 text-yellow-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-500">Pendientes</p>
+                <p className="text-sm text-muted-foreground">Pendientes</p>
                 <p className="text-xl font-bold">
                   {eventosProduccion.filter(e => e.estado === 'pendiente').length}
                 </p>
@@ -270,11 +278,11 @@ export function ProduccionModule() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-100 rounded-lg">
+              <div className="rounded-lg bg-blue-100 p-2 dark:bg-blue-500/15">
                 <Play className="w-5 h-5 text-blue-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-500">En Progreso</p>
+                <p className="text-sm text-muted-foreground">En Progreso</p>
                 <p className="text-xl font-bold">
                   {eventosProduccion.filter(e => e.estado === 'en_progreso').length}
                 </p>
@@ -285,11 +293,11 @@ export function ProduccionModule() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-green-100 rounded-lg">
+              <div className="rounded-lg bg-green-100 p-2 dark:bg-green-500/15">
                 <CheckCircle className="w-5 h-5 text-green-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-500">Completados Hoy</p>
+                <p className="text-sm text-muted-foreground">Completados Hoy</p>
                 <p className="text-xl font-bold">
                   {eventosProduccion.filter(e => {
                     const fecha = new Date(e.fechaInicio);
@@ -306,11 +314,11 @@ export function ProduccionModule() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-purple-100 rounded-lg">
+              <div className="rounded-lg bg-purple-100 p-2 dark:bg-purple-500/15">
                 <CalendarIcon className="w-5 h-5 text-purple-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-500">Total Programado</p>
+                <p className="text-sm text-muted-foreground">Total Programado</p>
                 <p className="text-xl font-bold">{eventosProduccion.length}</p>
               </div>
             </div>
@@ -461,82 +469,16 @@ export function ProduccionModule() {
           </div>
         </div>
       ) : (
-        /* Vista Lista */
-        <Card>
-          <CardHeader>
-            <CardTitle>Todos los Eventos de Producción</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Fecha</TableHead>
-                  <TableHead>Título</TableHead>
-                  <TableHead>Receta</TableHead>
-                  <TableHead>Cantidad</TableHead>
-                  <TableHead>Estado</TableHead>
-                  <TableHead className="text-right">Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {eventosProduccion
-                  .sort((a, b) => new Date(b.fechaInicio).getTime() - new Date(a.fechaInicio).getTime())
-                  .map((evento) => {
-                    const receta = recetas.find(r => r.id === evento.recetaId);
-                    return (
-                      <TableRow key={evento.id}>
-                        <TableCell>{formatDate(evento.fechaInicio)}</TableCell>
-                        <TableCell className="font-medium">{evento.titulo}</TableCell>
-                        <TableCell>{receta?.nombre || '-'}</TableCell>
-                        <TableCell>{evento.cantidad}</TableCell>
-                        <TableCell>{getEstadoBadge(evento.estado)}</TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-1">
-                            {evento.estado === 'pendiente' && (
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8"
-                                onClick={() => cambiarEstado(evento, 'en_progreso')}
-                              >
-                                <Play className="w-4 h-4 text-blue-500" />
-                              </Button>
-                            )}
-                            {evento.estado === 'en_progreso' && (
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8"
-                                onClick={() => cambiarEstado(evento, 'completado')}
-                              >
-                                <CheckCircle className="w-4 h-4 text-green-500" />
-                              </Button>
-                            )}
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8"
-                              onClick={() => handleEdit(evento)}
-                            >
-                              <Edit className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8"
-                              onClick={() => handleDelete(evento.id)}
-                            >
-                              <Trash2 className="w-4 h-4 text-red-500" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+        /* Vista Lista / Cuadrícula */
+        <ProduccionContent
+          viewMode={viewMode}
+          eventos={eventosProduccion}
+          recetas={recetas}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          onCambiarEstado={cambiarEstado}
+          getEstadoBadge={getEstadoBadge}
+        />
       )}
 
       {/* Próximas Producciones */}
@@ -591,6 +533,9 @@ export function ProduccionModule() {
             <DialogTitle>
               {eventoEditando ? 'Editar Producción' : 'Nueva Producción'}
             </DialogTitle>
+            <DialogDescription>
+              Programa o ajusta un evento de produccion indicando receta, cantidad, estado y notas.
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
@@ -672,6 +617,184 @@ export function ProduccionModule() {
           </form>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+// Componente de contenido de producción (Tabla / Cuadrícula)
+interface ProduccionContentProps {
+  viewMode: ViewMode;
+  eventos: EventoProduccion[];
+  recetas: Receta[];
+  onEdit: (evento: EventoProduccion) => void;
+  onDelete: (id: string) => void;
+  onCambiarEstado: (evento: EventoProduccion, estado: EventoProduccion['estado']) => void;
+  getEstadoBadge: (estado: EventoProduccion['estado']) => React.ReactNode;
+}
+
+function ProduccionContent({ viewMode, eventos, recetas, onEdit, onDelete, onCambiarEstado, getEstadoBadge }: ProduccionContentProps) {
+  if (eventos.length === 0) {
+    return (
+      <Card>
+        <CardContent className="p-12 text-center text-gray-500">
+          <CalendarIcon className="w-16 h-16 mx-auto mb-4 opacity-50" />
+          <p>No hay eventos de producción programados</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const eventosOrdenados = [...eventos].sort((a, b) => new Date(b.fechaInicio).getTime() - new Date(a.fechaInicio).getTime());
+
+  if (viewMode === 'list') {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Todos los Eventos de Producción</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader className="bg-gray-50 sticky top-0">
+              <TableRow>
+                <TableHead>Fecha</TableHead>
+                <TableHead>Título</TableHead>
+                <TableHead>Receta</TableHead>
+                <TableHead>Cantidad</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead className="text-right">Acciones</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {eventosOrdenados.map((evento) => {
+                const receta = recetas.find(r => r.id === evento.recetaId);
+                return (
+                  <TableRow key={evento.id}>
+                    <TableCell>{formatDate(evento.fechaInicio)}</TableCell>
+                    <TableCell className="font-medium">{evento.titulo}</TableCell>
+                    <TableCell>{receta?.nombre || '-'}</TableCell>
+                    <TableCell>{evento.cantidad}</TableCell>
+                    <TableCell>{getEstadoBadge(evento.estado)}</TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
+                        {evento.estado === 'pendiente' && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8"
+                            onClick={() => onCambiarEstado(evento, 'en_progreso')}
+                          >
+                            <Play className="w-4 h-4 text-blue-500" />
+                          </Button>
+                        )}
+                        {evento.estado === 'en_progreso' && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8"
+                            onClick={() => onCambiarEstado(evento, 'completado')}
+                          >
+                            <CheckCircle className="w-4 h-4 text-green-500" />
+                          </Button>
+                        )}
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          onClick={() => onEdit(evento)}
+                        >
+                          <Edit className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          onClick={() => onDelete(evento.id)}
+                        >
+                          <Trash2 className="w-4 h-4 text-red-500" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className={cn(
+      "grid gap-4 overflow-y-auto pr-2 pb-4",
+      viewMode === 'grid-md' ? "grid-cols-2 md:grid-cols-3 lg:grid-cols-4" : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+    )} style={{ maxHeight: 'calc(100vh - 400px)' }}>
+      {eventosOrdenados.map((evento) => {
+        const receta = recetas.find(r => r.id === evento.recetaId);
+        return (
+          <Card key={evento.id} className="group hover:border-[#FF6B6B] transition-all cursor-pointer overflow-hidden" onClick={() => onEdit(evento)}>
+            <CardHeader className="p-4 pb-2 border-b bg-gray-50/50">
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-mono font-bold text-gray-500">{formatDate(evento.fechaInicio)}</span>
+                {getEstadoBadge(evento.estado)}
+              </div>
+            </CardHeader>
+            <CardContent className="p-4 space-y-3">
+              <div>
+                <p className="text-xs text-gray-500 uppercase font-semibold">Producción</p>
+                <p className={cn("font-bold truncate", viewMode === 'grid-lg' ? "text-base" : "text-sm")}>
+                  {evento.titulo}
+                </p>
+              </div>
+              
+              <div className="flex justify-between items-end">
+                <div>
+                  <p className="text-[10px] text-gray-500 uppercase">Receta</p>
+                  <div className="flex items-center gap-1 text-xs">
+                    <ChefHat className="w-3 h-3" />
+                    {receta?.nombre || 'Desconocida'}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] text-gray-500 uppercase">Cantidad</p>
+                  <p className="font-bold text-[#FF6B6B]">x{evento.cantidad}</p>
+                </div>
+              </div>
+
+              {(viewMode === 'grid-md' || viewMode === 'grid-lg') && (
+                <div className="pt-3 border-t flex justify-end gap-1 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
+                  {evento.estado === 'pendiente' && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8"
+                      onClick={(e) => { e.stopPropagation(); onCambiarEstado(evento, 'en_progreso'); }}
+                    >
+                      <Play className="w-4 h-4 text-blue-500" />
+                    </Button>
+                  )}
+                  {evento.estado === 'en_progreso' && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8"
+                      onClick={(e) => { e.stopPropagation(); onCambiarEstado(evento, 'completado'); }}
+                    >
+                      <CheckCircle className="w-4 h-4 text-green-500" />
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); onEdit(evento); }}>
+                    <Edit className="w-4 h-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); onDelete(evento.id); }}>
+                    <Trash2 className="w-4 h-4 text-red-500" />
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        );
+      })}
     </div>
   );
 }

@@ -1,12 +1,11 @@
-// @ts-nocheck
 // ============================================
 // iRecipe PRO - Módulo de Proveedores
 // ============================================
 
 import { useState } from 'react';
 import { useAppStore } from '@/store/appStore';
-import { formatCurrency, formatDate, generateId } from '@/lib/utils';
-import type { Proveedor, Insumo, ProductoProveedor } from '@/types';
+import { formatCurrency, generateId } from '@/lib/utils';
+import type { ProductoProveedor, Proveedor, UnidadMedida, ViewMode } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +19,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
 import {
@@ -60,10 +60,21 @@ import {
   TrendingDown,
   CheckCircle,
   XCircle,
+  MoreVertical,
 } from 'lucide-react';
+import { ViewSwitcher } from '@/components/common/ViewSwitcher';
+import { cn } from '@/lib/utils';
 
 export function ProveedoresModule() {
-  const { proveedores, insumos, addProveedor, updateProveedor, deleteProveedor } = useAppStore();
+  const { 
+    proveedores, 
+    insumos, 
+    addProveedor, 
+    updateProveedor, 
+    vistasModulos,
+    setModuloViewMode
+  } = useAppStore();
+  const viewMode = vistasModulos.proveedores || 'list';
   const [busqueda, setBusqueda] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [proveedorSeleccionado, setProveedorSeleccionado] = useState<Proveedor | null>(null);
@@ -182,12 +193,6 @@ export function ProveedoresModule() {
     setDialogOpen(true);
   };
 
-  const handleDelete = async (id: string) => {
-    if (confirm('¿Estás seguro de eliminar este proveedor?')) {
-      await deleteProveedor(id);
-    }
-  };
-
   const toggleActivo = async (proveedor: Proveedor) => {
     await updateProveedor({ ...proveedor, activo: !proveedor.activo });
   };
@@ -200,7 +205,7 @@ export function ProveedoresModule() {
         const producto = p.productos.find(prod => prod.insumoId === insumoId);
         return producto ? { proveedor: p, producto } : null;
       })
-      .filter(Boolean)
+      .filter((item): item is { proveedor: Proveedor; producto: ProductoProveedor } => item !== null)
       .sort((a, b) => (a?.producto.precio || 0) - (b?.producto.precio || 0));
     
     return comparaciones;
@@ -211,16 +216,22 @@ export function ProveedoresModule() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Proveedores</h1>
-          <p className="text-gray-500 mt-1">Gestiona tus proveedores y compara precios</p>
+          <h1 className="text-3xl font-bold text-foreground">Proveedores</h1>
+          <p className="mt-1 text-muted-foreground">Gestiona tus proveedores y compara precios</p>
         </div>
-        <Button 
-          onClick={() => { setProveedorEditando(null); resetForm(); setDialogOpen(true); }}
-          className="bg-[#FF6B6B] hover:bg-[#FF6B6B]/90 gap-2"
-        >
-          <Plus className="w-4 h-4" />
-          Nuevo Proveedor
-        </Button>
+        <div className="flex gap-2">
+          <ViewSwitcher 
+            currentView={viewMode} 
+            onViewChange={(mode) => setModuloViewMode('proveedores', mode)} 
+          />
+          <Button 
+            onClick={() => { setProveedorEditando(null); resetForm(); setDialogOpen(true); }}
+            className="bg-[#FF6B6B] hover:bg-[#FF6B6B]/90 gap-2"
+          >
+            <Plus className="w-4 h-4" />
+            Nuevo Proveedor
+          </Button>
+        </div>
       </div>
 
       {/* Stats */}
@@ -228,11 +239,11 @@ export function ProveedoresModule() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-100 rounded-lg">
+              <div className="rounded-lg bg-blue-100 p-2 dark:bg-blue-500/15">
                 <Truck className="w-5 h-5 text-blue-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-500">Total Proveedores</p>
+                <p className="text-sm text-muted-foreground">Total Proveedores</p>
                 <p className="text-xl font-bold">{proveedores.length}</p>
               </div>
             </div>
@@ -241,11 +252,11 @@ export function ProveedoresModule() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-green-100 rounded-lg">
+              <div className="rounded-lg bg-green-100 p-2 dark:bg-green-500/15">
                 <CheckCircle className="w-5 h-5 text-green-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-500">Activos</p>
+                <p className="text-sm text-muted-foreground">Activos</p>
                 <p className="text-xl font-bold">{proveedores.filter(p => p.activo).length}</p>
               </div>
             </div>
@@ -254,11 +265,11 @@ export function ProveedoresModule() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-yellow-100 rounded-lg">
+              <div className="rounded-lg bg-yellow-100 p-2 dark:bg-yellow-500/15">
                 <Star className="w-5 h-5 text-yellow-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-500">Mejor Rating</p>
+                <p className="text-sm text-muted-foreground">Mejor Rating</p>
                 <p className="text-xl font-bold">
                   {proveedores.length > 0 
                     ? Math.max(...proveedores.map(p => p.rating)).toFixed(1) 
@@ -271,11 +282,11 @@ export function ProveedoresModule() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-purple-100 rounded-lg">
+              <div className="rounded-lg bg-purple-100 p-2 dark:bg-purple-500/15">
                 <Package className="w-5 h-5 text-purple-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-500">Productos</p>
+                <p className="text-sm text-muted-foreground">Productos</p>
                 <p className="text-xl font-bold">
                   {proveedores.reduce((sum, p) => sum + p.productos.length, 0)}
                 </p>
@@ -287,7 +298,7 @@ export function ProveedoresModule() {
 
       {/* Search */}
       <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           placeholder="Buscar proveedores..."
           value={busqueda}
@@ -305,22 +316,20 @@ export function ProveedoresModule() {
         </TabsList>
 
         <TabsContent value="activos" className="mt-4">
-          <ProveedoresGrid 
+          <ProveedoresContent
+            viewMode={viewMode}
             proveedores={proveedoresActivos}
-            insumos={insumos}
             onEdit={handleEdit}
-            onDelete={handleDelete}
             onToggleActivo={toggleActivo}
             onSelect={setProveedorSeleccionado}
           />
         </TabsContent>
 
         <TabsContent value="inactivos" className="mt-4">
-          <ProveedoresGrid 
+          <ProveedoresContent
+            viewMode={viewMode}
             proveedores={proveedoresInactivos}
-            insumos={insumos}
             onEdit={handleEdit}
-            onDelete={handleDelete}
             onToggleActivo={toggleActivo}
             onSelect={setProveedorSeleccionado}
           />
@@ -342,8 +351,6 @@ export function ProveedoresModule() {
                 {insumos.map((insumo) => {
                   const comparaciones = compararPrecios(insumo.id);
                   if (comparaciones.length < 2) return null;
-                  
-                  const mejorPrecio = comparaciones[0];
                   
                   return (
                     <div key={insumo.id} className="border rounded-lg p-4">
@@ -402,6 +409,9 @@ export function ProveedoresModule() {
             <DialogTitle>
               {proveedorEditando ? 'Editar Proveedor' : 'Nuevo Proveedor'}
             </DialogTitle>
+            <DialogDescription>
+              Administra los datos del proveedor, sus productos disponibles y condiciones de compra.
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid grid-cols-2 gap-4">
@@ -505,7 +515,7 @@ export function ProveedoresModule() {
                 />
                 <Select
                   value={nuevoProducto.unidad}
-                  onValueChange={(v) => setNuevoProducto({ ...nuevoProducto, unidad: v })}
+                  onValueChange={(v) => setNuevoProducto({ ...nuevoProducto, unidad: v as UnidadMedida })}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Unidad" />
@@ -604,6 +614,9 @@ export function ProveedoresModule() {
                     {proveedorSeleccionado.rating}
                   </div>
                 </div>
+                <DialogDescription>
+                  Consulta la ficha del proveedor, sus canales de contacto y los productos relacionados.
+                </DialogDescription>
               </DialogHeader>
               
               <div className="space-y-4">
@@ -701,17 +714,16 @@ export function ProveedoresModule() {
   );
 }
 
-// Componente de grid de proveedores
-interface ProveedoresGridProps {
+// Componente de contenido de proveedores (Tabla / Cuadrícula)
+interface ProveedoresContentProps {
+  viewMode: ViewMode;
   proveedores: Proveedor[];
-  insumos: Insumo[];
   onEdit: (proveedor: Proveedor) => void;
-  onDelete: (id: string) => void;
   onToggleActivo: (proveedor: Proveedor) => void;
   onSelect: (proveedor: Proveedor) => void;
 }
 
-function ProveedoresGrid({ proveedores, insumos, onEdit, onDelete, onToggleActivo, onSelect }: ProveedoresGridProps) {
+function ProveedoresContent({ viewMode, proveedores, onEdit, onToggleActivo, onSelect }: ProveedoresContentProps) {
   if (proveedores.length === 0) {
     return (
       <div className="text-center py-12 text-gray-500">
@@ -721,57 +733,138 @@ function ProveedoresGrid({ proveedores, insumos, onEdit, onDelete, onToggleActiv
     );
   }
 
+  if (viewMode === 'list') {
+    return (
+      <Card>
+        <ScrollArea className="h-[500px]">
+          <Table>
+            <TableHeader className="bg-gray-50 sticky top-0">
+              <TableRow>
+                <TableHead>Proveedor</TableHead>
+                <TableHead>Contacto</TableHead>
+                <TableHead>Teléfono</TableHead>
+                <TableHead>Rating</TableHead>
+                <TableHead>Productos</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead className="w-16"></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {proveedores.map((proveedor) => (
+                <TableRow 
+                  key={proveedor.id}
+                  className="cursor-pointer hover:bg-gray-50"
+                  onClick={() => onSelect(proveedor)}
+                >
+                  <TableCell className="font-medium">
+                    {proveedor.nombre}
+                  </TableCell>
+                  <TableCell>{proveedor.contacto || '-'}</TableCell>
+                  <TableCell>{proveedor.telefono || '-'}</TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-1">
+                      <Star className="w-3.5 h-3.5 text-yellow-500 fill-yellow-500" />
+                      {proveedor.rating}
+                    </div>
+                  </TableCell>
+                  <TableCell>{proveedor.productos.length}</TableCell>
+                  <TableCell>
+                    {proveedor.activo ? (
+                      <Badge className="bg-green-100 text-green-800 border-green-200">Activo</Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-gray-500">Inactivo</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon">
+                          <MoreVertical className="w-4 h-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => onEdit(proveedor)}>
+                          <Edit className="w-4 h-4 mr-2" /> Editar
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => onToggleActivo(proveedor)}>
+                          {proveedor.activo ? (
+                            <><XCircle className="w-4 h-4 mr-2" /> Desactivar</>
+                          ) : (
+                            <><CheckCircle className="w-4 h-4 mr-2" /> Activar</>
+                          )}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </ScrollArea>
+      </Card>
+    );
+  }
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div className={cn(
+      "grid gap-4 overflow-y-auto pr-2 pb-4",
+      viewMode === 'grid-md' ? "grid-cols-2 md:grid-cols-3 lg:grid-cols-4" : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+    )} style={{ maxHeight: 'calc(100vh - 400px)' }}>
       {proveedores.map((proveedor) => (
         <Card 
           key={proveedor.id} 
-          className="hover:shadow-lg transition-shadow cursor-pointer"
+          className="group hover:border-[#FF6B6B] transition-all cursor-pointer overflow-hidden"
           onClick={() => onSelect(proveedor)}
         >
-          <CardHeader className="pb-3">
+          <CardHeader className="pb-3 px-4 pt-4">
             <div className="flex items-start justify-between">
               <div>
-                <CardTitle className="text-lg">{proveedor.nombre}</CardTitle>
+                <CardTitle className={cn("truncate", viewMode === 'grid-lg' ? "text-lg" : "text-sm")}>
+                  {proveedor.nombre}
+                </CardTitle>
                 {proveedor.contacto && (
-                  <CardDescription>{proveedor.contacto}</CardDescription>
+                  <CardDescription className="text-xs truncate">{proveedor.contacto}</CardDescription>
                 )}
               </div>
-              <div className="flex items-center gap-1 bg-yellow-50 px-2 py-1 rounded">
-                <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
+              <div className="flex items-center gap-1 bg-yellow-50 px-2 py-0.5 rounded text-xs">
+                <Star className="w-3 h-3 text-yellow-500 fill-yellow-500" />
                 <span className="font-medium">{proveedor.rating}</span>
               </div>
             </div>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex items-center gap-2 text-sm text-gray-600">
-              <Package className="w-4 h-4" />
-              {proveedor.productos.length} productos
+          <CardContent className="px-4 pb-4 space-y-3">
+            <div className="flex items-center gap-2 text-xs text-gray-500">
+              <Package className="w-3.5 h-3.5" />
+              {proveedor.productos.length} productos ofrecidos
             </div>
             {proveedor.telefono && (
-              <div className="flex items-center gap-2 text-sm text-gray-600">
-                <Phone className="w-4 h-4" />
+              <div className="flex items-center gap-2 text-xs text-gray-500">
+                <Phone className="w-3.5 h-3.5" />
                 {proveedor.telefono}
               </div>
             )}
-            <div className="flex gap-2 pt-2">
-              <Button 
-                variant="outline" 
-                size="sm" 
-                className="flex-1"
-                onClick={(e) => { e.stopPropagation(); onEdit(proveedor); }}
-              >
-                <Edit className="w-4 h-4 mr-1" />
-                Editar
-              </Button>
-              <Button 
-                variant={proveedor.activo ? 'destructive' : 'default'}
-                size="sm"
-                onClick={(e) => { e.stopPropagation(); onToggleActivo(proveedor); }}
-              >
-                {proveedor.activo ? <XCircle className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
-              </Button>
-            </div>
+            
+            {(viewMode === 'grid-md' || viewMode === 'grid-lg') && (
+              <div className="pt-3 border-t flex gap-2 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  className="flex-1 h-8 text-[11px]"
+                  onClick={(e) => { e.stopPropagation(); onEdit(proveedor); }}
+                >
+                  <Edit className="w-3 h-3 mr-1" />
+                  Editar
+                </Button>
+                <Button 
+                  variant={proveedor.activo ? 'destructive' : 'default'}
+                  size="sm"
+                  className="h-8 w-8"
+                  onClick={(e) => { e.stopPropagation(); onToggleActivo(proveedor); }}
+                >
+                  {proveedor.activo ? <XCircle className="w-3.5 h-3.5" /> : <CheckCircle className="w-3.5 h-3.5" />}
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       ))}

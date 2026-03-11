@@ -2,9 +2,10 @@
 // iRecipe PRO - Dashboard Principal
 // ============================================
 
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useAppStore } from '@/store/appStore';
 import { cn, formatCurrency } from '@/lib/utils';
+import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -39,11 +40,12 @@ import {
 const COLORS = ['#FF6B6B', '#4ECDC4', '#FFE66D', '#95E1D3', '#F38181', '#AA96DA'];
 
 export function Dashboard() {
-  const { metricas, calcularMetricas, recetas, setVistaActual } = useAppStore();
+  const { metricas, calcularMetricas, recetas, setVistaActual, configuracion } = useAppStore();
+  const temaResuelto = useResolvedTheme(configuracion?.tema);
 
   useEffect(() => {
     calcularMetricas();
-  }, []);
+  }, [calcularMetricas]);
 
   // Datos de ejemplo para gráficos (en producción vendrían de análisis real)
   const tendenciaVentas = [
@@ -64,14 +66,32 @@ export function Dashboard() {
   ];
 
   const recetasPopularesData = metricas?.recetasPopulares.slice(0, 5) || [];
+  const chartStyles = useMemo(() => {
+    const dark = temaResuelto === 'oscuro';
+
+    return {
+      grid: dark ? '#253046' : '#e5e7eb',
+      axis: dark ? '#94a3b8' : '#6b7280',
+      tooltip: {
+        backgroundColor: dark ? '#111827' : '#ffffff',
+        border: dark ? '1px solid #334155' : '1px solid #e5e7eb',
+        borderRadius: '8px',
+        boxShadow: dark
+          ? '0 10px 30px rgba(15, 23, 42, 0.45)'
+          : '0 4px 12px rgba(15, 23, 42, 0.12)',
+        color: dark ? '#f8fafc' : '#0f172a',
+      },
+      legend: { color: dark ? '#cbd5e1' : '#475569' },
+    };
+  }, [temaResuelto]);
 
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
-          <p className="text-gray-500 mt-1">Resumen de tu negocio de repostería</p>
+          <h1 className="text-3xl font-bold text-foreground">Dashboard</h1>
+          <p className="mt-1 text-muted-foreground">Resumen de tu negocio de repostería</p>
         </div>
         <Button 
           onClick={() => calcularMetricas()}
@@ -128,14 +148,14 @@ export function Dashboard() {
           <CardContent>
             <ResponsiveContainer width="100%" height={250}>
               <LineChart data={tendenciaVentas}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis dataKey="mes" stroke="#6b7280" fontSize={12} />
-                <YAxis stroke="#6b7280" fontSize={12} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartStyles.grid} />
+                <XAxis dataKey="mes" stroke={chartStyles.axis} fontSize={12} />
+                <YAxis stroke={chartStyles.axis} fontSize={12} />
                 <Tooltip 
                   formatter={(value: number) => formatCurrency(value)}
-                  contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}
+                  contentStyle={chartStyles.tooltip}
                 />
-                <Legend />
+                <Legend wrapperStyle={chartStyles.legend} />
                 <Line 
                   type="monotone" 
                   dataKey="ventas" 
@@ -180,8 +200,8 @@ export function Dashboard() {
                     <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip />
-                <Legend fontSize={12} />
+                <Tooltip contentStyle={chartStyles.tooltip} />
+                <Legend fontSize={12} wrapperStyle={chartStyles.legend} />
               </PieChart>
             </ResponsiveContainer>
           </CardContent>
@@ -218,8 +238,10 @@ export function Dashboard() {
                       key={alerta.insumoId}
                       className={cn(
                         'flex items-center justify-between p-3 rounded-lg',
-                        alerta.tipo === 'critico' ? 'bg-red-50 border border-red-200' : 'bg-amber-50 border border-amber-200'
-                      )}
+                         alerta.tipo === 'critico'
+                           ? 'border border-red-500/30 bg-red-500/10'
+                           : 'border border-amber-500/30 bg-amber-500/10'
+                       )}
                     >
                       <div className="flex items-center gap-3">
                         <Package className={cn(
@@ -228,7 +250,7 @@ export function Dashboard() {
                         )} />
                         <div>
                           <p className="font-medium text-sm">{alerta.nombre}</p>
-                          <p className="text-xs text-gray-500">
+                          <p className="text-xs text-muted-foreground">
                             Stock: {alerta.stockActual} / Mín: {alerta.stockMinimo}
                           </p>
                         </div>
@@ -239,7 +261,7 @@ export function Dashboard() {
                     </div>
                   ))
                 ) : (
-                  <div className="text-center py-8 text-gray-500">
+                  <div className="text-center py-8 text-muted-foreground">
                     <Package className="w-12 h-12 mx-auto mb-2 opacity-50" />
                     <p>No hay alertas de inventario</p>
                   </div>
@@ -275,7 +297,7 @@ export function Dashboard() {
                   recetasPopularesData.map((receta, index) => (
                     <div
                       key={receta.recetaId}
-                      className="flex items-center justify-between p-3 rounded-lg bg-gray-50 hover:bg-gray-100 transition-colors"
+                      className="flex items-center justify-between rounded-lg bg-muted/50 p-3 transition-colors hover:bg-muted"
                     >
                       <div className="flex items-center gap-3">
                         <div className={cn(
@@ -288,7 +310,7 @@ export function Dashboard() {
                         </div>
                         <div>
                           <p className="font-medium text-sm">{receta.nombre}</p>
-                          <p className="text-xs text-gray-500">
+                          <p className="text-xs text-muted-foreground">
                             {receta.cantidadPedidos} pedidos
                           </p>
                         </div>
@@ -299,7 +321,7 @@ export function Dashboard() {
                     </div>
                   ))
                 ) : (
-                  <div className="text-center py-8 text-gray-500">
+                  <div className="text-center py-8 text-muted-foreground">
                     <ChefHat className="w-12 h-12 mx-auto mb-2 opacity-50" />
                     <p>No hay datos de ventas aún</p>
                   </div>
@@ -375,10 +397,10 @@ function MetricCard({ title, value, subtitle, trend, icon: Icon, color }: Metric
       <CardContent className="p-6">
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-sm font-medium text-gray-500">{title}</p>
+            <p className="text-sm font-medium text-muted-foreground">{title}</p>
             <p className="text-2xl font-bold mt-1">{value}</p>
             {subtitle && (
-              <p className="text-xs text-gray-400 mt-1">{subtitle}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{subtitle}</p>
             )}
             {trend !== undefined && (
               <div className={cn(
@@ -391,7 +413,7 @@ function MetricCard({ title, value, subtitle, trend, icon: Icon, color }: Metric
                   <TrendingDown className="w-4 h-4" />
                 )}
                 <span>{trend >= 0 ? '+' : ''}{trend}%</span>
-                <span className="text-gray-400 text-xs">vs mes anterior</span>
+                <span className="text-xs text-muted-foreground">vs mes anterior</span>
               </div>
             )}
           </div>

@@ -8,6 +8,16 @@ import * as XLSX from 'xlsx';
 import type { Receta, Insumo, Pedido, Cliente, Configuracion } from '@/types';
 import { formatCurrency, formatDate, formatNumber } from './utils';
 
+type AutoTableDoc = jsPDF & {
+  lastAutoTable?: {
+    finalY: number;
+  };
+};
+
+function getLastAutoTableY(doc: jsPDF, fallback: number) {
+  return (doc as AutoTableDoc).lastAutoTable?.finalY ?? fallback;
+}
+
 // ============================================
 // Exportar a PDF
 // ============================================
@@ -56,7 +66,7 @@ export function exportarRecetaPDF(
   });
   
   // Costos
-  const finalY = (doc as any).lastAutoTable.finalY + 10;
+  const finalY = getLastAutoTableY(doc, receta.descripcion ? 85 : 62) + 10;
   doc.setFontSize(12);
   doc.text('Resumen de Costos:', 14, finalY);
   doc.setFontSize(11);
@@ -160,7 +170,7 @@ export function exportarPedidoPDF(
   });
   
   // Totales
-  const finalY = (doc as any).lastAutoTable.finalY + 10;
+  const finalY = getLastAutoTableY(doc, 60) + 10;
   doc.setFontSize(12);
   doc.text('Resumen:', 140, finalY);
   doc.setFontSize(11);
@@ -297,13 +307,14 @@ export function exportarClientesExcel(clientes: Cliente[]): void {
 // Exportar a CSV
 // ============================================
 
-export function exportarCSV(data: Record<string, any>[], nombreArchivo: string): void {
+export function exportarCSV<T extends object>(data: T[], nombreArchivo: string): void {
   if (data.length === 0) return;
   
-  const headers = Object.keys(data[0]);
+  const rows = data as Array<Record<string, unknown>>;
+  const headers = Object.keys(rows[0]);
   const csvContent = [
     headers.join(','),
-    ...data.map(row => 
+    ...rows.map(row => 
       headers.map(h => {
         const value = row[h];
         if (typeof value === 'string' && value.includes(',')) {

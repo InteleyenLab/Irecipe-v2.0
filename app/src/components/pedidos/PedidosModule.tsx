@@ -1,13 +1,12 @@
-// @ts-nocheck
 // ============================================
 // iRecipe PRO - Módulo de Pedidos
 // ============================================
 
 import { useState } from 'react';
 import { useAppStore } from '@/store/appStore';
-import { formatCurrency, formatDate, generateId, calcularCostoReceta } from '@/lib/utils';
-import type { Pedido, ItemPedido, Cliente, Receta, EstadoPedido } from '@/types';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { formatCurrency, formatDate, generateId } from '@/lib/utils';
+import type { Pedido, ItemPedido, EstadoPedido, ViewMode } from '@/types';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,6 +18,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
 import {
@@ -44,8 +44,6 @@ import {
   Edit,
   Trash2,
   ShoppingCart,
-  CheckCircle,
-  Package,
   Truck,
   FileText,
   User,
@@ -53,6 +51,8 @@ import {
   Download,
   Printer,
 } from 'lucide-react';
+import { ViewSwitcher } from '@/components/common/ViewSwitcher';
+import { cn } from '@/lib/utils';
 import { exportarPedidoPDF, exportarPedidosExcel } from '@/lib/exporters';
 
 const estadosPedido: { value: EstadoPedido; label: string; color: string }[] = [
@@ -73,8 +73,11 @@ export function PedidosModule() {
     updatePedido, 
     deletePedido,
     updateCliente,
-    configuracion 
+    configuracion,
+    vistasModulos,
+    setModuloViewMode
   } = useAppStore();
+  const viewMode = vistasModulos.pedidos || 'list';
   
   const [busqueda, setBusqueda] = useState('');
   const [estadoFiltro, setEstadoFiltro] = useState<string>('todos');
@@ -221,10 +224,6 @@ export function PedidosModule() {
     }
   };
 
-  const cambiarEstado = async (pedido: Pedido, nuevoEstado: EstadoPedido) => {
-    await updatePedido({ ...pedido, estado: nuevoEstado });
-  };
-
   const getEstadoBadge = (estado: EstadoPedido) => {
     const estilo = estadosPedido.find(e => e.value === estado);
     return (
@@ -241,10 +240,14 @@ export function PedidosModule() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Pedidos</h1>
-          <p className="text-gray-500 mt-1">Gestiona pedidos desde cotización hasta entrega</p>
+          <h1 className="text-3xl font-bold text-foreground">Pedidos</h1>
+          <p className="mt-1 text-muted-foreground">Gestiona pedidos desde cotización hasta entrega</p>
         </div>
         <div className="flex gap-2">
+          <ViewSwitcher 
+            currentView={viewMode} 
+            onViewChange={(mode) => setModuloViewMode('pedidos', mode)} 
+          />
           <Button 
             variant="outline" 
             className="gap-2"
@@ -270,7 +273,7 @@ export function PedidosModule() {
           return (
             <Card key={estado.value} className={count > 0 ? 'border-2 border-[#FF6B6B]' : ''}>
               <CardContent className="p-4">
-                <p className="text-sm text-gray-500">{estado.label}</p>
+                <p className="text-sm text-muted-foreground">{estado.label}</p>
                 <p className="text-2xl font-bold">{count}</p>
               </CardContent>
             </Card>
@@ -281,7 +284,7 @@ export function PedidosModule() {
       {/* Filters */}
       <div className="flex gap-4">
         <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Buscar pedidos por cliente o número..."
             value={busqueda}
@@ -313,34 +316,34 @@ export function PedidosModule() {
         </TabsList>
 
         <TabsContent value="todos" className="mt-4">
-          <PedidosTable 
+          <PedidosContent
+            viewMode={viewMode}
             pedidos={pedidosFiltrados}
             onEdit={handleEdit}
             onDelete={handleDelete}
             onSelect={setPedidoSeleccionado}
-            onCambiarEstado={cambiarEstado}
             getEstadoBadge={getEstadoBadge}
           />
         </TabsContent>
 
         <TabsContent value="activos" className="mt-4">
-          <PedidosTable 
+          <PedidosContent
+            viewMode={viewMode}
             pedidos={pedidosFiltrados.filter(p => !['entregado', 'cancelado'].includes(p.estado))}
             onEdit={handleEdit}
             onDelete={handleDelete}
             onSelect={setPedidoSeleccionado}
-            onCambiarEstado={cambiarEstado}
             getEstadoBadge={getEstadoBadge}
           />
         </TabsContent>
 
         <TabsContent value="completados" className="mt-4">
-          <PedidosTable 
+          <PedidosContent
+            viewMode={viewMode}
             pedidos={pedidosFiltrados.filter(p => p.estado === 'entregado')}
             onEdit={handleEdit}
             onDelete={handleDelete}
             onSelect={setPedidoSeleccionado}
-            onCambiarEstado={cambiarEstado}
             getEstadoBadge={getEstadoBadge}
           />
         </TabsContent>
@@ -353,6 +356,9 @@ export function PedidosModule() {
             <DialogTitle>
               {pedidoEditando ? 'Editar Pedido' : 'Nuevo Pedido'}
             </DialogTitle>
+            <DialogDescription>
+              Completa la informacion del pedido, productos, importes y datos de entrega antes de guardarlo.
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid grid-cols-2 gap-4">
@@ -621,6 +627,9 @@ export function PedidosModule() {
                   </DialogTitle>
                   {getEstadoBadge(pedidoSeleccionado.estado)}
                 </div>
+                <DialogDescription>
+                  Revisa el detalle del pedido seleccionado, incluyendo cliente, items, montos y estado.
+                </DialogDescription>
               </DialogHeader>
               
               <div className="space-y-4">
@@ -721,17 +730,17 @@ export function PedidosModule() {
   );
 }
 
-// Componente de tabla de pedidos
-interface PedidosTableProps {
+// Componente de contenido de pedidos (Tabla / Cuadrícula)
+interface PedidosContentProps {
+  viewMode: ViewMode;
   pedidos: Pedido[];
   onEdit: (pedido: Pedido) => void;
   onDelete: (id: string) => void;
   onSelect: (pedido: Pedido) => void;
-  onCambiarEstado: (pedido: Pedido, estado: EstadoPedido) => void;
   getEstadoBadge: (estado: EstadoPedido) => React.ReactNode;
 }
 
-function PedidosTable({ pedidos, onEdit, onDelete, onSelect, onCambiarEstado, getEstadoBadge }: PedidosTableProps) {
+function PedidosContent({ viewMode, pedidos, onEdit, onDelete, onSelect, getEstadoBadge }: PedidosContentProps) {
   if (pedidos.length === 0) {
     return (
       <div className="text-center py-12 text-gray-500">
@@ -741,105 +750,111 @@ function PedidosTable({ pedidos, onEdit, onDelete, onSelect, onCambiarEstado, ge
     );
   }
 
-  return (
-    <Card>
-      <ScrollArea className="h-[500px]">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Pedido</TableHead>
-              <TableHead>Cliente</TableHead>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Total</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead className="text-right">Acciones</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {pedidos
-              .sort((a, b) => new Date(b.fechaPedido).getTime() - new Date(a.fechaPedido).getTime())
-              .map((pedido) => (
-              <TableRow 
-                key={pedido.id}
-                className="cursor-pointer hover:bg-gray-50"
-                onClick={() => onSelect(pedido)}
-              >
-                <TableCell className="font-medium">
-                  #{pedido.id.slice(-6).toUpperCase()}
-                </TableCell>
-                <TableCell>
-                  {pedido.cliente.nombre} {pedido.cliente.apellido}
-                </TableCell>
-                <TableCell>{formatDate(pedido.fechaPedido)}</TableCell>
-                <TableCell className="font-medium">
-                  {formatCurrency(pedido.total)}
-                </TableCell>
-                <TableCell>{getEstadoBadge(pedido.estado)}</TableCell>
-                <TableCell className="text-right">
-                  <div className="flex justify-end gap-1">
-                    {pedido.estado === 'cotizacion' && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-8 w-8"
-                        onClick={(e) => { e.stopPropagation(); onCambiarEstado(pedido, 'confirmado'); }}
-                      >
-                        <CheckCircle className="w-4 h-4 text-green-500" />
-                      </Button>
-                    )}
-                    {pedido.estado === 'confirmado' && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-8 w-8"
-                        onClick={(e) => { e.stopPropagation(); onCambiarEstado(pedido, 'en_produccion'); }}
-                      >
-                        <Package className="w-4 h-4 text-blue-500" />
-                      </Button>
-                    )}
-                    {pedido.estado === 'en_produccion' && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-8 w-8"
-                        onClick={(e) => { e.stopPropagation(); onCambiarEstado(pedido, 'listo'); }}
-                      >
-                        <CheckCircle className="w-4 h-4 text-purple-500" />
-                      </Button>
-                    )}
-                    {pedido.estado === 'listo' && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-8 w-8"
-                        onClick={(e) => { e.stopPropagation(); onCambiarEstado(pedido, 'entregado'); }}
-                      >
-                        <Truck className="w-4 h-4 text-green-500" />
-                      </Button>
-                    )}
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={(e) => { e.stopPropagation(); onEdit(pedido); }}
-                    >
-                      <Edit className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={(e) => { e.stopPropagation(); onDelete(pedido.id); }}
-                    >
-                      <Trash2 className="w-4 h-4 text-red-500" />
-                    </Button>
-                  </div>
-                </TableCell>
+  const pedidosOrdenados = [...pedidos].sort((a, b) => new Date(b.fechaPedido).getTime() - new Date(a.fechaPedido).getTime());
+
+  if (viewMode === 'list') {
+    return (
+      <Card>
+        <ScrollArea className="h-[500px]">
+          <Table>
+            <TableHeader className="bg-gray-50 sticky top-0">
+              <TableRow>
+                <TableHead>Pedido</TableHead>
+                <TableHead>Cliente</TableHead>
+                <TableHead>Fecha</TableHead>
+                <TableHead>Total</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead className="text-right">Acciones</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </ScrollArea>
-    </Card>
+            </TableHeader>
+            <TableBody>
+              {pedidosOrdenados.map((pedido) => (
+                <TableRow 
+                  key={pedido.id}
+                  className="cursor-pointer hover:bg-gray-50"
+                  onClick={() => onSelect(pedido)}
+                >
+                  <TableCell className="font-medium">
+                    #{pedido.id.slice(-6).toUpperCase()}
+                  </TableCell>
+                  <TableCell>
+                    {pedido.cliente.nombre} {pedido.cliente.apellido}
+                  </TableCell>
+                  <TableCell>{formatDate(pedido.fechaPedido)}</TableCell>
+                  <TableCell className="font-medium">
+                    {formatCurrency(pedido.total)}
+                  </TableCell>
+                  <TableCell>{getEstadoBadge(pedido.estado)}</TableCell>
+                  <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex justify-end gap-1">
+                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => onEdit(pedido)}>
+                        <Edit className="w-4 h-4" />
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => onDelete(pedido.id)}>
+                        <Trash2 className="w-4 h-4 text-red-500" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </ScrollArea>
+      </Card>
+    );
+  }
+
+  return (
+    <div className={cn(
+      "grid gap-4 overflow-y-auto pr-2 pb-4",
+      viewMode === 'grid-md' ? "grid-cols-2 md:grid-cols-3 lg:grid-cols-4" : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+    )} style={{ maxHeight: 'calc(100vh - 400px)' }}>
+      {pedidosOrdenados.map((pedido) => (
+        <Card key={pedido.id} className="group hover:border-[#FF6B6B] transition-all cursor-pointer overflow-hidden" onClick={() => onSelect(pedido)}>
+          <CardHeader className="p-4 pb-2 border-b bg-gray-50/50">
+            <div className="flex justify-between items-center">
+              <span className="text-xs font-mono font-bold text-gray-500">#{pedido.id.slice(-6).toUpperCase()}</span>
+              {getEstadoBadge(pedido.estado)}
+            </div>
+          </CardHeader>
+          <CardContent className="p-4 space-y-3">
+            <div>
+              <p className="text-xs text-gray-500 uppercase font-semibold">Cliente</p>
+              <p className={cn("font-bold truncate", viewMode === 'grid-lg' ? "text-base" : "text-sm")}>
+                {pedido.cliente.nombre} {pedido.cliente.apellido}
+              </p>
+            </div>
+            
+            <div className="flex justify-between items-end">
+              <div>
+                <p className="text-[10px] text-gray-500 uppercase">Fecha Entrega</p>
+                <div className="flex items-center gap-1 text-xs">
+                  <Calendar className="w-3 h-3" />
+                  {pedido.fechaEntrega ? formatDate(pedido.fechaEntrega) : 'No definida'}
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] text-gray-500 uppercase">Total</p>
+                <p className="font-bold text-[#FF6B6B]">{formatCurrency(pedido.total)}</p>
+              </div>
+            </div>
+
+            {viewMode === 'grid-lg' && (
+              <div className="pt-3 border-t flex justify-between items-center">
+                <span className="text-xs text-gray-500">{pedido.items.length} productos</span>
+                <div className="flex gap-1 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); onEdit(pedido); }}>
+                    <Edit className="w-4 h-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); onDelete(pedido.id); }}>
+                    <Trash2 className="w-4 h-4 text-red-500" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ))}
+    </div>
   );
 }

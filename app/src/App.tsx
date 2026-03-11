@@ -15,100 +15,13 @@ import { ClientesModule } from '@/components/clientes/ClientesModule';
 import { PedidosModule } from '@/components/pedidos/PedidosModule';
 import { ProveedoresModule } from '@/components/proveedores/ProveedoresModule';
 import { EtiquetasModule } from '@/components/etiquetas/EtiquetasModule';
+import { CostosModule } from '@/components/costos/CostosModule';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Toaster } from '@/components/ui/sonner';
-import { Calculator, Settings, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { cargarDatosEjemplo } from '@/data/sampleData';
-
-// Módulo de Costos (Análisis)
-function CostosModule() {
-  const { recetas, pedidos } = useAppStore();
-  
-  const costoPromedio = recetas.length > 0
-    ? recetas.reduce((sum, r) => sum + r.costoTotal, 0) / recetas.length
-    : 0;
-  
-  const margenPromedio = pedidos.length > 0
-    ? pedidos.reduce((sum, p) => sum + p.margenGanancia, 0) / pedidos.length
-    : 0;
-  
-  const rentabilidadTotal = pedidos.reduce((sum, p) => sum + (p.total - p.costoProduccion), 0);
-
-  return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Análisis de Costos</h1>
-          <p className="text-gray-500 mt-1">Análisis detallado de costos y rentabilidad</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="bg-gradient-to-br from-[#FF6B6B]/10 to-[#FF6B6B]/5">
-          <CardContent className="p-6">
-            <p className="text-sm text-gray-500">Costo Promedio por Receta</p>
-            <p className="text-3xl font-bold text-[#FF6B6B]">
-              ${costoPromedio.toLocaleString('es-CO', { maximumFractionDigits: 0 })}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-[#4ECDC4]/10 to-[#4ECDC4]/5">
-          <CardContent className="p-6">
-            <p className="text-sm text-gray-500">Margen Promedio</p>
-            <p className="text-3xl font-bold text-[#4ECDC4]">{margenPromedio.toFixed(1)}%</p>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-[#FFE66D]/10 to-[#FFE66D]/5">
-          <CardContent className="p-6">
-            <p className="text-sm text-gray-500">Rentabilidad Total</p>
-            <p className="text-3xl font-bold text-amber-600">
-              ${rentabilidadTotal.toLocaleString('es-CO', { maximumFractionDigits: 0 })}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Calculator className="w-5 h-5 text-[#FF6B6B]" />
-            Resumen por Receta
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {recetas.map((receta) => (
-              <Card key={receta.id} className="border-l-4 border-l-[#FF6B6B]">
-                <CardContent className="p-4">
-                  <h4 className="font-semibold">{receta.nombre}</h4>
-                  <div className="mt-2 space-y-1 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Costo:</span>
-                      <span>${receta.costoTotal.toLocaleString('es-CO', { maximumFractionDigits: 0 })}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Precio sugerido:</span>
-                      <span className="text-green-600">${receta.precioSugerido.toLocaleString('es-CO', { maximumFractionDigits: 0 })}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Margen:</span>
-                      <span className={receta.margenGanancia >= 30 ? 'text-green-600' : 'text-yellow-600'}>
-                        {receta.margenGanancia.toFixed(1)}%
-                      </span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
+import { applyResolvedTheme, useResolvedTheme } from '@/hooks/useResolvedTheme';
 
 // Import ConfiguracionModule
 import { ConfiguracionModule } from '@/components/configuracion/ConfiguracionModule';
@@ -120,16 +33,21 @@ import { ConfiguracionModule } from '@/components/configuracion/ConfiguracionMod
 function App() {
   const { 
     inicializar, 
+    cargarDatos,
+    calcularMetricas,
     vistaActual, 
     sidebarOpen,
     addInsumo,
     addReceta,
     addCliente,
     addProveedor,
+    updateConfiguracion,
+    configuracion,
   } = useAppStore();
   
   const [loading, setLoading] = useState(true);
   const [showWelcome, setShowWelcome] = useState(false);
+  const temaResuelto = useResolvedTheme(configuracion?.tema);
 
   useEffect(() => {
     const init = async () => {
@@ -137,13 +55,17 @@ function App() {
       setLoading(false);
       
       // Check if it's first time (no data)
-      const { insumos } = useAppStore.getState();
-      if (insumos.length === 0) {
+      const { insumos: currentInsumos } = useAppStore.getState();
+      if (currentInsumos.length === 0) {
         setShowWelcome(true);
       }
     };
     init();
-  }, []);
+  }, [inicializar]);
+
+  useEffect(() => {
+    applyResolvedTheme(temaResuelto);
+  }, [temaResuelto]);
 
   const handleLoadSampleData = async () => {
     await cargarDatosEjemplo(
@@ -151,21 +73,23 @@ function App() {
       addReceta,
       addCliente,
       addProveedor,
-      async () => { /* save config */ }
+      async (config) => updateConfiguracion(config)
     );
+
+    await cargarDatos();
+    await calcularMetricas();
     setShowWelcome(false);
-    window.location.reload();
   };
 
   if (loading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-gradient-to-br from-[#FF6B6B]/5 to-[#4ECDC4]/5">
+      <div className="h-screen flex items-center justify-center bg-background bg-gradient-to-br from-[#FF6B6B]/10 via-background to-[#4ECDC4]/10 px-4 text-foreground transition-colors">
         <div className="text-center">
           <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#FF6B6B] to-[#4ECDC4] flex items-center justify-center mx-auto mb-4 animate-pulse">
             <Sparkles className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">iRecipe PRO</h1>
-          <p className="text-gray-500">Cargando...</p>
+          <h1 className="text-2xl font-bold text-foreground">iRecipe PRO</h1>
+          <p className="text-muted-foreground">Cargando...</p>
         </div>
       </div>
     );
@@ -173,7 +97,7 @@ function App() {
 
   if (showWelcome) {
     return (
-      <div className="h-screen flex items-center justify-center bg-gradient-to-br from-[#FF6B6B]/10 to-[#4ECDC4]/10 p-4">
+      <div className="h-screen flex items-center justify-center bg-background bg-gradient-to-br from-[#FF6B6B]/10 via-background to-[#4ECDC4]/10 p-4 transition-colors">
         <Card className="max-w-lg w-full">
           <CardHeader className="text-center">
             <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#FF6B6B] to-[#4ECDC4] flex items-center justify-center mx-auto mb-4">
@@ -185,7 +109,7 @@ function App() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <p className="text-gray-600 text-center">
+            <p className="text-center text-muted-foreground">
               Parece que es tu primera vez aquí. ¿Quieres cargar datos de ejemplo para explorar la aplicación?
             </p>
             <div className="flex gap-3">
@@ -210,7 +134,7 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-background text-foreground transition-colors">
       <Sidebar />
       <Header />
       

@@ -6,9 +6,10 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { 
   Insumo, Receta, Cliente, Pedido, Proveedor, 
-  EventoProduccion, Configuracion, VistaActual, MetricasDashboard, Etiqueta 
+  EventoProduccion, Configuracion, VistaActual, MetricasDashboard, Etiqueta, ViewMode 
 } from '@/types';
 import { db } from '@/lib/db';
+import { APP_STORAGE_KEY, createDefaultConfiguracion, sanitizeConfiguracion } from '@/lib/appDefaults';
 
 // ============================================
 // Estado del Store
@@ -36,7 +37,8 @@ interface AppState {
   
   // Filtros y búsqueda
   busquedaGlobal: string;
-  filtrosActivos: Record<string, any>;
+  filtrosActivos: Record<string, unknown>;
+  vistasModulos: Record<string, ViewMode>;
 }
 
 interface Notificacion {
@@ -108,7 +110,8 @@ interface AppActions {
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
   setBusquedaGlobal: (busqueda: string) => void;
-  setFiltrosActivos: (filtros: Record<string, any>) => void;
+  setFiltrosActivos: (filtros: Record<string, unknown>) => void;
+  setModuloViewMode: (modulo: string, mode: ViewMode) => void;
   
   // Notificaciones
   addNotificacion: (notificacion: Omit<Notificacion, 'id' | 'fecha' | 'leida'>) => void;
@@ -119,8 +122,9 @@ interface AppActions {
   calcularMetricas: () => Promise<void>;
   
   // Backup/Restore
-  exportData: () => Promise<Record<string, any[]>>;
-  importData: (data: Record<string, any[]>) => Promise<void>;
+  exportData: () => Promise<Record<string, unknown[]>>;
+  importData: (data: Record<string, unknown[]>) => Promise<{ success: boolean; error?: string }>;
+  resetData: () => Promise<void>;
 }
 
 // ============================================
@@ -138,7 +142,7 @@ export const useAppStore = create<AppState & AppActions>()(
       proveedores: [],
       eventosProduccion: [],
       etiquetas: [],
-      configuracion: null,
+      configuracion: createDefaultConfiguracion(),
       vistaActual: 'dashboard',
       sidebarOpen: true,
       isLoading: false,
@@ -146,6 +150,14 @@ export const useAppStore = create<AppState & AppActions>()(
       metricas: null,
       busquedaGlobal: '',
       filtrosActivos: {},
+      vistasModulos: {
+        insumos: 'list',
+        recetas: 'list',
+        clientes: 'list',
+        pedidos: 'list',
+        proveedores: 'list',
+        produccion: 'list',
+      },
 
       // ============================================
       // Inicialización
@@ -153,6 +165,7 @@ export const useAppStore = create<AppState & AppActions>()(
       
       inicializar: async () => {
         await db.init();
+        await db.ensureConfiguracion();
         await get().cargarDatos();
         await get().calcularMetricas();
       },
@@ -171,6 +184,8 @@ export const useAppStore = create<AppState & AppActions>()(
               db.getEtiquetas(),
               db.getConfiguracion(),
             ]);
+
+          const configuracionSegura = configuracion ? sanitizeConfiguracion(configuracion) : createDefaultConfiguracion();
           
           set({ 
             insumos, 
@@ -180,7 +195,7 @@ export const useAppStore = create<AppState & AppActions>()(
             proveedores, 
             eventosProduccion, 
             etiquetas,
-            configuracion: configuracion || null,
+            configuracion: configuracionSegura,
             isLoading: false 
           });
         } catch (error) {
@@ -423,12 +438,10 @@ export const useAppStore = create<AppState & AppActions>()(
       setConfiguracion: (configuracion) => set({ configuracion }),
       
       updateConfiguracion: async (config) => {
-        const current = get().configuracion;
-        if (current) {
-          const updated = { ...current, ...config };
-          await db.saveConfiguracion(updated);
-          set({ configuracion: updated });
-        }
+        const current = get().configuracion ?? createDefaultConfiguracion();
+        const updated = sanitizeConfiguracion({ ...current, ...config });
+        await db.saveConfiguracion(updated);
+        set({ configuracion: updated });
       },
 
       // ============================================
@@ -440,6 +453,10 @@ export const useAppStore = create<AppState & AppActions>()(
       setSidebarOpen: (open) => set({ sidebarOpen: open }),
       setBusquedaGlobal: (busqueda) => set({ busquedaGlobal: busqueda }),
       setFiltrosActivos: (filtros) => set({ filtrosActivos: filtros }),
+      
+      setModuloViewMode: (modulo, mode) => set((state) => ({
+        vistasModulos: { ...state.vistasModulos, [modulo]: mode }
+      })),
 
       // ============================================
       // Notificaciones
@@ -559,23 +576,68 @@ export const useAppStore = create<AppState & AppActions>()(
       // ============================================
       
       exportData: async () => {
-        return await db.exportAll();
+        const ultimoRespaldo = new Date().toISOString();
+        await get().updateConfiguracion({ ultimoRespaldo });
+        return db.exportAll();
       },
       
       importData: async (data) => {
-        await db.importAll(data);
-        await get().cargarDatos();
-        get().addNotificacion({
-          tipo: 'success',
-          titulo: 'Datos importados',
-          mensaje: 'Los datos han sido importados correctamente',
-        });
+        const validation = db.validateBackup(data);
+        if (!validation.valid) {
+          return { success: false, error: validation.error };
+        }
+
+        try {
+          await db.importAll(data);
+          await get().cargarDatos();
+          await get().calcularMetricas();
+          get().addNotificacion({
+            tipo: 'success',
+            titulo: 'Datos importados',
+            mensaje: 'Los datos han sido importados correctamente',
+          });
+          return { success: true };
+        } catch (err) {
+          console.error('Error durante la importación:', err);
+          return { success: false, error: 'Ocurrió un error inesperado al importar los datos' };
+        }
+      },
+
+      resetData: async () => {
+        set({ isLoading: true });
+
+        try {
+          await db.clearAllData();
+          const configuracion = await db.ensureConfiguracion();
+
+          set({
+            insumos: [],
+            recetas: [],
+            clientes: [],
+            pedidos: [],
+            proveedores: [],
+            eventosProduccion: [],
+            etiquetas: [],
+            configuracion,
+            metricas: null,
+            isLoading: false,
+            busquedaGlobal: '',
+            filtrosActivos: {},
+            vistaActual: 'dashboard',
+            notificaciones: [],
+          });
+
+          await get().calcularMetricas();
+        } catch (error) {
+          console.error('Error reiniciando datos:', error);
+          set({ isLoading: false });
+          throw error;
+        }
       },
     }),
     {
-      name: 'irecipe-storage',
+      name: APP_STORAGE_KEY,
       partialize: (state) => ({
-        configuracion: state.configuracion,
         sidebarOpen: state.sidebarOpen,
         vistaActual: state.vistaActual,
       }),

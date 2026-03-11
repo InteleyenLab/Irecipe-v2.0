@@ -31,12 +31,12 @@ export function EmptyState({
       )}
     >
       {icon && (
-        <div className="w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center mb-4">
-          <div className="text-gray-400">{icon}</div>
+        <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-muted">
+          <div className="text-muted-foreground">{icon}</div>
         </div>
       )}
-      <h3 className="text-lg font-semibold text-gray-900 mb-1">{title}</h3>
-      {description && <p className="text-gray-500 max-w-sm mb-4">{description}</p>}
+      <h3 className="mb-1 text-lg font-semibold text-foreground">{title}</h3>
+      {description && <p className="mb-4 max-w-sm text-muted-foreground">{description}</p>}
       {action && (
         <Button onClick={action.onClick} className="bg-[#FF6B6B] hover:bg-[#FF6B6B]/90">
           {action.label}

@@ -6,8 +6,13 @@ import type {
   Insumo, Receta, Cliente, Pedido, Proveedor, 
   MovimientoInventario, EventoProduccion, Configuracion, Etiqueta 
 } from '@/types';
-
-const DB_NAME = 'iRecipePRO';
+import {
+  APP_BACKUP_FORMAT,
+  APP_DB_NAME,
+  createBackupMetadata,
+  createDefaultConfiguracion,
+  sanitizeConfiguracion,
+} from '@/lib/appDefaults';
 const DB_VERSION = 1;
 
 export class Database {
@@ -15,7 +20,7 @@ export class Database {
 
   async init(): Promise<void> {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      const request = indexedDB.open(APP_DB_NAME, DB_VERSION);
 
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
@@ -159,6 +164,11 @@ export class Database {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
+  }
+
+  private async getStoredConfiguracion(): Promise<Configuracion | undefined> {
+    const configs = await this.getAll<Configuracion>('configuracion');
+    return configs[0];
   }
 
   // ============================================
@@ -329,16 +339,37 @@ export class Database {
 
   // Configuración
   async getConfiguracion(): Promise<Configuracion | undefined> {
-    const configs = await this.getAll<Configuracion>('configuracion');
-    return configs[0];
+    const config = await this.getStoredConfiguracion();
+    return config ? sanitizeConfiguracion(config) : undefined;
   }
 
-  async saveConfiguracion(config: Configuracion): Promise<Configuracion> {
-    const existing = await this.getConfiguracion();
-    if (existing) {
-      return this.update('configuracion', { ...config, id: existing.id });
+  async ensureConfiguracion(): Promise<Configuracion> {
+    const existing = await this.getStoredConfiguracion();
+
+    if (!existing) {
+      const defaultConfig = createDefaultConfiguracion();
+      await this.add('configuracion', defaultConfig);
+      return defaultConfig;
     }
-    return this.add('configuracion', config);
+
+    const normalized = sanitizeConfiguracion(existing);
+
+    if (JSON.stringify(normalized) !== JSON.stringify(existing)) {
+      await this.update('configuracion', normalized);
+    }
+
+    return normalized;
+  }
+
+  async saveConfiguracion(config: Partial<Configuracion> | Configuracion): Promise<Configuracion> {
+    const existing = await this.getStoredConfiguracion();
+    const normalized = sanitizeConfiguracion({ ...existing, ...config });
+
+    if (existing) {
+      return this.update('configuracion', normalized);
+    }
+
+    return this.add('configuracion', normalized);
   }
 
   // Etiquetas
@@ -362,7 +393,56 @@ export class Database {
   // Backup y Restore
   // ============================================
 
-  async exportAll(): Promise<Record<string, any[]>> {
+  /**
+   * Valida si el objeto de datos tiene el formato correcto para ser importado
+   */
+  validateBackup(data: unknown): { valid: boolean; error?: string } {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return { valid: false, error: 'El archivo no contiene un objeto válido' };
+    }
+
+    const payload = data as Record<string, unknown>;
+
+    const metadata = Array.isArray(payload.metadata) ? payload.metadata[0] : undefined;
+
+    if (metadata) {
+      if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata)) {
+        return { valid: false, error: 'La metadata del backup no es válida' };
+      }
+
+      const metadataRecord = metadata as Record<string, unknown>;
+
+      if (metadataRecord.format !== APP_BACKUP_FORMAT) {
+        return { valid: false, error: 'El archivo no corresponde a un backup de iRecipe PRO' };
+      }
+
+      if (typeof metadataRecord.version !== 'string' || metadataRecord.version.trim() === '') {
+        return { valid: false, error: 'El archivo no contiene una versión de backup válida' };
+      }
+    }
+
+    const requiredStores = ['insumos', 'recetas', 'clientes', 'pedidos'];
+    for (const store of requiredStores) {
+      if (!Array.isArray(payload[store])) {
+        return { valid: false, error: `Falta la sección obligatoria: ${store}` };
+      }
+    }
+
+    const optionalStores = ['proveedores', 'movimientos', 'produccion', 'etiquetas', 'configuracion'];
+    for (const store of optionalStores) {
+      if (store in payload && !Array.isArray(payload[store])) {
+        return { valid: false, error: `La sección ${store} no tiene un formato válido` };
+      }
+    }
+
+    if (Array.isArray(payload.configuracion) && payload.configuracion.length > 1) {
+      return { valid: false, error: 'La sección de configuración contiene múltiples registros' };
+    }
+
+    return { valid: true };
+  }
+
+  async exportAll(): Promise<Record<string, unknown[]>> {
     return {
       insumos: await this.getInsumos(),
       recetas: await this.getRecetas(),
@@ -372,30 +452,64 @@ export class Database {
       movimientos: await this.getMovimientos(),
       produccion: await this.getEventosProduccion(),
       etiquetas: await this.getEtiquetas(),
-      configuracion: await this.getConfiguracion() ? [await this.getConfiguracion()!] : [],
+      configuracion: await this.getConfiguracion() ? [await this.getConfiguracion()!] : [createDefaultConfiguracion()],
+      metadata: [createBackupMetadata()],
     };
   }
 
-  async importAll(data: Record<string, any[]>): Promise<void> {
-    for (const [storeName, items] of Object.entries(data)) {
-      if (this.db?.objectStoreNames.contains(storeName)) {
-        const store = await this.getStore(storeName, 'readwrite');
-        // Limpiar store existente
-        await new Promise<void>((resolve, reject) => {
-          const clearRequest = store.clear();
-          clearRequest.onsuccess = () => resolve();
-          clearRequest.onerror = () => reject(clearRequest.error);
-        });
-        // Agregar nuevos items
-        for (const item of items) {
-          await new Promise<void>((resolve, reject) => {
-            const addRequest = store.add(item);
-            addRequest.onsuccess = () => resolve();
-            addRequest.onerror = () => reject(addRequest.error);
-          });
+  async importAll(data: Record<string, unknown[]>): Promise<void> {
+    const validation = this.validateBackup(data);
+
+    if (!validation.valid) {
+      throw new Error(validation.error || 'El archivo de respaldo no es válido');
+    }
+
+    if (!this.db) await this.init();
+
+    const storeNames = Array.from(this.db!.objectStoreNames).filter(
+      (storeName) => storeName in data && Array.isArray(data[storeName])
+    );
+
+    await new Promise<void>((resolve, reject) => {
+      const transaction = this.db!.transaction(storeNames, 'readwrite');
+
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error('La importación falló'));
+      transaction.onabort = () => reject(transaction.error || new Error('La importación fue cancelada'));
+
+      for (const storeName of storeNames) {
+        const store = transaction.objectStore(storeName);
+        store.clear();
+
+        for (const rawItem of data[storeName]) {
+          const item = storeName === 'configuracion'
+            ? sanitizeConfiguracion(rawItem as Partial<Configuracion>)
+            : rawItem;
+
+          store.add(item as Record<string, unknown>);
         }
       }
-    }
+    });
+
+    await this.ensureConfiguracion();
+  }
+
+  async clearAllData(): Promise<void> {
+    if (!this.db) await this.init();
+
+    const storeNames = Array.from(this.db!.objectStoreNames);
+
+    await new Promise<void>((resolve, reject) => {
+      const transaction = this.db!.transaction(storeNames, 'readwrite');
+
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error('No se pudieron limpiar los datos'));
+      transaction.onabort = () => reject(transaction.error || new Error('La limpieza fue cancelada'));
+
+      for (const storeName of storeNames) {
+        transaction.objectStore(storeName).clear();
+      }
+    });
   }
 }
 

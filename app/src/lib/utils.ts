@@ -55,8 +55,7 @@ const densidades: Record<string, number> = {
 export function convertirUnidad(
   cantidad: number,
   desde: UnidadMedida,
-  hacia: UnidadMedida,
-  _tipoInsumo?: string
+  hacia: UnidadMedida
 ): number {
   // Si son la misma unidad, no convertir
   if (desde === hacia) return cantidad;
@@ -92,24 +91,74 @@ export function convertirPesoAVolumen(
 // Cálculos de Costos
 // ============================================
 
+/**
+ * Calcula el costo de un ingrediente en una receta considerando el rendimiento del insumo.
+ * Usa el costo por unidad neta (costoKgNeto) si está disponible, de lo contrario calcula proporcionalmente.
+ */
 export function calcularCostoIngrediente(
   ingrediente: IngredienteReceta
 ): number {
   const insumo = ingrediente.insumo;
-  
-  // Convertir cantidad a la unidad del insumo
-  const cantidadEnUnidadInsumo = convertirUnidad(
+
+  // Si el insumo tiene costoKgNeto calculado (producto con limpieza), usar ese valor
+  if (insumo.costoKgNeto && insumo.costoKgNeto > 0) {
+    // Convertir cantidad a la unidad base para cálculo
+    const unidadBase = (['kg', 'g', 'lb', 'oz'].includes(insumo.unidad)) ? 'kg' : (['l', 'ml', 'taza', 'cda', 'cdta'].includes(insumo.unidad) ? 'l' : insumo.unidad);
+    
+    let cantidadEnKg = ingrediente.cantidad;
+    
+    // Convertir a kg o L según corresponda
+    if (unidadBase === 'kg') {
+      cantidadEnKg = convertirUnidad(ingrediente.cantidad, ingrediente.unidad, 'kg');
+    } else if (unidadBase === 'l') {
+      cantidadEnKg = convertirUnidad(ingrediente.cantidad, ingrediente.unidad, 'l');
+    }
+    
+    // El costoKgNeto ya incluye el factor de rendimiento, así que multiplicamos directamente
+    return cantidadEnKg * insumo.costoKgNeto;
+  }
+
+  // Fallback: método tradicional (para insumos sin limpieza)
+  const unidadBase = (['kg', 'g', 'lb', 'oz'].includes(insumo.unidad)) ? 'g' : (['l', 'ml', 'taza', 'cda', 'cdta'].includes(insumo.unidad) ? 'ml' : insumo.unidad);
+
+  const cantidadBase = convertirUnidad(
     ingrediente.cantidad,
     ingrediente.unidad,
-    insumo.unidad
+    unidadBase as UnidadMedida
   );
-  
-  // Calcular costo proporcional
-  if (insumo.contenidoNeto > 0) {
-    return (cantidadEnUnidadInsumo / insumo.contenidoNeto) * insumo.precio;
+
+  const contenidoBase = convertirUnidad(
+    insumo.contenidoNeto || 1,
+    insumo.unidadContenido || insumo.unidad,
+    unidadBase as UnidadMedida
+  );
+
+  // Calcular costo proporcional considerando el rendimiento
+  const rendimientoFactor = (insumo.rendimiento || 100) / 100;
+  const contenidoEfectivoBase = contenidoBase * rendimientoFactor;
+
+  return (cantidadBase / contenidoEfectivoBase) * insumo.precio;
+}
+
+/**
+ * Calcula el costo de un ingrediente usando peso neto (producto limpio).
+ * Este es el método recomendado para recetas que usan productos con pérdida.
+ */
+export function calcularCostoIngredienteConRendimiento(
+  cantidadNeta: number,
+  unidad: UnidadMedida,
+  insumo: Insumo
+): number {
+  // Si el insumo tiene costoKgNeto, usarlo directamente
+  if (insumo.costoKgNeto && insumo.costoKgNeto > 0) {
+    const cantidadEnKg = convertirUnidad(cantidadNeta, unidad, 'kg');
+    return cantidadEnKg * insumo.costoKgNeto;
   }
   
-  return cantidadEnUnidadInsumo * insumo.precio;
+  // Fallback: calcular usando el rendimiento
+  const rendimientoFactor = (insumo.rendimiento || 100) / 100;
+  const precioPorUnidad = insumo.precio / (insumo.contenidoNeto || 1);
+  return (cantidadNeta / rendimientoFactor) * precioPorUnidad;
 }
 
 export function calcularCostoReceta(receta: Receta): number {
@@ -290,17 +339,19 @@ export function obtenerAlergenosReceta(receta: Receta): string[] {
 // ============================================
 
 export function formatCurrency(
-  valor: number,
+  valor: number | undefined | null,
   moneda: string = 'COP',
   simbolo: string = '$'
 ): string {
+  if (valor === undefined || valor === null) return `${simbolo} 0 ${moneda}`;
   return `${simbolo} ${valor.toLocaleString('es-CO', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   })} ${moneda}`;
 }
 
-export function formatNumber(valor: number, decimales: number = 2): string {
+export function formatNumber(valor: number | undefined | null, decimales: number = 2): string {
+  if (valor === undefined || valor === null) return '0';
   return valor.toLocaleString('es-CO', {
     minimumFractionDigits: decimales,
     maximumFractionDigits: decimales,
@@ -467,7 +518,7 @@ export function sugerirOptimizacionCostos(
   receta.ingredientes.forEach(ing => {
     // Buscar alternativas más baratas
     const alternativas = todosInsumos.filter(i => 
-      i.id !== ing.insumoId &&
+      i.id !== ing.insumo.id && // Changed ing.insumoId to ing.insumo.id for consistency with other filters
       i.categoria === ing.insumo.categoria &&
       i.precio < ing.insumo.precio
     );

@@ -27,10 +27,25 @@ import {
   Filter,
   ChevronDown,
   ChevronUp,
-  MoreHorizontal,
   ArrowUpDown,
   X,
 } from 'lucide-react';
+
+function getItemValue<T>(item: T, key: string): unknown {
+  return (item as Record<string, unknown>)[key];
+}
+
+function normalizeSortableValue(value: unknown): string | number {
+  if (typeof value === 'string') {
+    return value.toLowerCase();
+  }
+
+  if (typeof value === 'number') {
+    return value;
+  }
+
+  return String(value ?? '');
+}
 
 export interface Column<T> {
   key: string;
@@ -105,7 +120,7 @@ export function DataTable<T>({
     Object.entries(activeFilters).forEach(([key, value]) => {
       if (value) {
         result = result.filter((item) => {
-          const itemValue = (item as any)[key];
+          const itemValue = getItemValue(item, key);
           return String(itemValue) === value;
         });
       }
@@ -115,21 +130,19 @@ export function DataTable<T>({
     if (sortConfig) {
       const column = columns.find((c) => c.key === sortConfig.key);
       result.sort((a, b) => {
-        let aValue: any = (a as any)[sortConfig.key];
-        let bValue: any = (b as any)[sortConfig.key];
+        let aValue = getItemValue(a, sortConfig.key);
+        let bValue = getItemValue(b, sortConfig.key);
 
         if (column?.getValue) {
           aValue = column.getValue(a);
           bValue = column.getValue(b);
         }
 
-        if (typeof aValue === 'string') {
-          aValue = aValue.toLowerCase();
-          bValue = (bValue as string).toLowerCase();
-        }
+        const normalizedA = normalizeSortableValue(aValue);
+        const normalizedB = normalizeSortableValue(bValue);
 
-        if (aValue < bValue) return sortConfig.direction === 'asc' ? -1 : 1;
-        if (aValue > bValue) return sortConfig.direction === 'asc' ? 1 : -1;
+        if (normalizedA < normalizedB) return sortConfig.direction === 'asc' ? -1 : 1;
+        if (normalizedA > normalizedB) return sortConfig.direction === 'asc' ? 1 : -1;
         return 0;
       });
     }
@@ -170,7 +183,7 @@ export function DataTable<T>({
       <div className="flex flex-wrap gap-3 items-center">
         {/* Search */}
         <div className="relative flex-1 min-w-[200px] max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder={searchPlaceholder}
             value={searchQuery}
@@ -182,7 +195,7 @@ export function DataTable<T>({
               onClick={() => setSearchQuery('')}
               className="absolute right-3 top-1/2 -translate-y-1/2"
             >
-              <X className="w-4 h-4 text-gray-400 hover:text-gray-600" />
+              <X className="h-4 w-4 text-muted-foreground hover:text-foreground" />
             </button>
           )}
         </div>
@@ -229,30 +242,30 @@ export function DataTable<T>({
 
         {/* Clear Filters */}
         {hasActiveFilters && (
-          <Button variant="ghost" onClick={clearFilters} className="gap-2 text-gray-500">
+          <Button variant="ghost" onClick={clearFilters} className="gap-2 text-muted-foreground hover:text-foreground">
             <X className="w-4 h-4" />
             Limpiar filtros
           </Button>
         )}
 
         {/* Results count */}
-        <div className="ml-auto text-sm text-gray-500">
+        <div className="ml-auto text-sm text-muted-foreground">
           {filteredData.length} de {data.length} registros
         </div>
       </div>
 
       {/* Table */}
-      <div className="border rounded-lg overflow-hidden">
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         <ScrollArea style={{ maxHeight }}>
           <Table>
-            <TableHeader className="bg-gray-50 sticky top-0">
+            <TableHeader className="sticky top-0 bg-muted/70 backdrop-blur">
               <TableRow>
                 {columns.map((column) => (
                   <TableHead
                     key={column.key}
                     className={cn(
-                      'font-semibold text-gray-700',
-                      column.sortable && 'cursor-pointer hover:bg-gray-100',
+                      'font-semibold text-foreground',
+                      column.sortable && 'cursor-pointer hover:bg-muted/80',
                       column.width
                     )}
                     style={{ width: column.width }}
@@ -261,7 +274,7 @@ export function DataTable<T>({
                     <div className="flex items-center gap-1">
                       {column.header}
                       {column.sortable && (
-                        <span className="text-gray-400">
+                        <span className="text-muted-foreground">
                           {sortConfig?.key === column.key ? (
                             sortConfig.direction === 'asc' ? (
                               <ChevronUp className="w-4 h-4" />
@@ -285,7 +298,7 @@ export function DataTable<T>({
                   <TableRow
                     key={keyExtractor(item)}
                     className={cn(
-                      onRowClick && 'cursor-pointer hover:bg-gray-50',
+                      onRowClick && 'cursor-pointer hover:bg-muted/40',
                       'transition-colors'
                     )}
                     onClick={() => onRowClick?.(item)}
@@ -294,7 +307,7 @@ export function DataTable<T>({
                       <TableCell key={column.key}>
                         {column.render
                           ? column.render(item)
-                          : String((item as any)[column.key] || '-')}
+                          : String(getItemValue(item, column.key) || '-')}
                       </TableCell>
                     ))}
                     {actions && (
@@ -310,7 +323,7 @@ export function DataTable<T>({
                     colSpan={columns.length + (actions ? 1 : 0)}
                     className="text-center py-12"
                   >
-                    <div className="flex flex-col items-center text-gray-400">
+                    <div className="flex flex-col items-center text-muted-foreground">
                       {emptyIcon || <Search className="w-12 h-12 mb-2 opacity-50" />}
                       <p>{emptyMessage}</p>
                       {hasActiveFilters && (
